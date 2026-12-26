@@ -151,7 +151,7 @@ test('claims get bolder with certainty, and the wording never repeats twice in a
   assert.equal(claimSentence(under10, exercise, 'daily', 0).text, "You won't even reach 10 minutes tomorrow.");
   assert.equal(claimSentence(call(under10.claim, 0.7), exercise, 'daily', 0).text, "You won't reach 10 minutes tomorrow.");
   assert.equal(claimSentence(call(under10.claim, 0.55), exercise, 'daily', 0).text, 'My hunch: under 10 minutes tomorrow.');
-  assert.match(claimSentence(under10, exercise, 'each_time', 0).text, /next time/);
+  assert.match(claimSentence(under10, exercise, 'each_time', 0).text, /this time/);
   let last: string | undefined;
   for (const turn of [0, 0, 3, 3, 1, 4, 4]) {
     const s = claimSentence(under10, exercise, 'daily', turn, last);

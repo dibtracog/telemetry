@@ -2,16 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { QuickState } from '../../db/quick.ts';
-import { MIN_CALLS } from '../../engine/settings.ts';
+import { heaviness, percent, Record } from './Record.tsx';
 import { Tape } from './Tape.tsx';
 
-const RECORD_WORDS = {
-  too_early: 'Too early to tell if I can read you.',
-  edge: 'I can read you better than your usual.',
-  no_edge: 'No edge over your usual yet.',
-} as const;
-
-const percent = (p: number): string => `${Math.round(p * 100)}%`;
 const upperFirst = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "Called it. I was 58% sure." becomes a headline and the rest. */
@@ -72,7 +65,7 @@ export function QuickCard({ initial }: { initial: QuickState }) {
 
   const [headline, detail] = last ? split(last.sentence) : [`${upperFirst(options.join(' or '))}?`, "Pick one. I'll start guessing after your first pick."];
   const dot = pressed ?? last?.answer ?? null;
-  const weight = last?.call ? Math.round(400 + (last.call.sure - 0.5) * 660) : 500;
+  const weight = last?.call ? heaviness(last.call.sure) : 500;
 
   return (
     <div className="w-full max-w-[560px]">
@@ -122,14 +115,7 @@ export function QuickCard({ initial }: { initial: QuickState }) {
 
         {state.tape.length > 0 && <Tape rounds={state.tape} options={options} />}
 
-        {record.calls > 0 && (
-          <p className="mt-4 text-[15px] text-quiet">
-            <span className="tabular-nums text-ink">
-              Right {record.hits} of {record.calls}.
-            </span>{' '}
-            Guessing your usual gets {record.usualHits}. {record.verdict === 'too_early' && record.calls >= MIN_CALLS ? "I can't read you yet." : RECORD_WORDS[record.verdict]}
-          </p>
-        )}
+        <Record record={record} />
       </section>
 
       <p role="status" className="mt-4 min-h-6 text-center text-[15px] text-quiet">

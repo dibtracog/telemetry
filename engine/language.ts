@@ -28,7 +28,7 @@ function stance(claim: Claim, target: Question): Stance {
 
 const HUNCH = ['My hunch: {c} {when}.', "I'm leaning towards {c} {when}.", 'Just a hunch: {c} {when}.'];
 
-/** {n} is the line with its unit, {c} a short form of the claim, {when} is "tomorrow" or "next time". */
+/** {n} is the line with its unit, {c} a short form of the claim, {when} is "tomorrow" or "this time". */
 const NUMBER_WORDS: Record<'under' | 'over', Record<'call' | 'firm', Record<Stance, string[]>>> = {
   under: {
     call: {
@@ -63,7 +63,7 @@ const OPTION_WORDS: Record<'call' | 'firm', string[]> = {
 
 export const formatNumber = (x: number): string => String(Number(x.toFixed(Math.abs(x) >= 100 ? 0 : Math.abs(x) >= 10 ? 1 : 2)));
 
-function withUnit(x: number, unit: string | undefined, rounded = false): string {
+export function withUnit(x: number, unit: string | undefined, rounded = false): string {
   const shown = rounded ? String(Math.abs(x) >= 3 ? Math.round(x) : Number(x.toFixed(1))) : formatNumber(x);
   if (!unit) return shown;
   return `${shown} ${shown === '1' && unit.endsWith('s') ? unit.slice(0, -1) : unit}`;
@@ -83,7 +83,7 @@ export type Sentence = { text: string; /** Remember this and pass it back, so wo
 
 export function claimSentence(call: Call, target: Question, pace: Pace, turn: number, lastWording?: string): Sentence {
   const { claim, sure } = call;
-  const when = pace === 'daily' ? 'tomorrow' : 'next time';
+  const when = pace === 'daily' ? 'tomorrow' : 'this time';
   const b = band(sure);
   const parts: Record<string, string> = { when };
   let words: string[];

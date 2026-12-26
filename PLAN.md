@@ -1,12 +1,22 @@
 # Telemetry: final plan
 
-Status: steps 1 (the engine) and 2 (left/right, playable) are built and pass their checks. Run `npm start`, then open http://127.0.0.1:4310.
+Status: steps 1 (the engine), 2 (left/right, playable) and 3 (real theories) are built and pass their checks. Open Telemetry from the desktop shortcut.
 
 ## 1. The idea
 
 An app on your laptop that makes bold predictions about your life and dares you to beat them.
 
 You tell it what you think is connected. It draws a line, reality answers, and it learns. The prediction is the reward. The data is what gets left behind.
+
+**One set of answers, two uses**
+
+| | What goes together | What you'll do next |
+|---|---|---|
+| Asks | "When attendance is low, do I fail?" | "Will I exercise tomorrow?" |
+| Compares | Clues and results of the same entry or day | Your past, and clues from the day before |
+| Gives you | An insight about what matters | A call to beat |
+
+You enter things once and never choose between the two. A connection isn't proof of a cause, so the app says "usually means", never "because of".
 
 **Rules every decision follows**
 
@@ -45,12 +55,12 @@ You tell it what you think is connected. It draws a line, reality answers, and i
 **Pace of a theory**
 
 - **Daily:** answer today, get tomorrow's call.
-- **Each time:** for a class or a match. Answer the last one, get the next.
+- **Each time:** for things with their own clues, like an exam or a match. Give the clues, get the call, then say how it went. The very first entry is asked in one go, because there is nothing to call from yet.
 - **Quick:** instant picks like left/right, one after another.
 
 **Limits:** 3 targets and 5 clues per theory. The app suggests starting with 1 target and 2 clues, because more links need more data and produce more flukes.
 
-**Sharing:** a question used in two daily theories is asked once and counts in both. A target can also be a clue for another target, so today's exercise can help predict tomorrow's study.
+**Sharing:** a question used in two daily theories is asked once and counts in both. A target can also be a clue for another target, so today's exercise can help predict tomorrow's study. A result used as a clue always comes from the day or entry before.
 
 ## 3. Using it
 
@@ -79,7 +89,7 @@ There is one home screen. Everything else is zooming in.
 
 There is never a blank slate. The first launch opens on left/right, ready to play. To add your own theory:
 
-- **By hand:** name the target, confirm the suggested answer type ("how many" suggests a number, "did I" suggests yes/no), enter today's real result, say what counts as a win, and add clues.
+- **By hand:** name the target, confirm the suggested answer type ("how many" suggests a number, "did I" suggests yes/no), say what counts as a win, and add clues. The card then asks for the first real result, so nothing is typed twice.
 - **With your AI:** copy the prompt in section 7, paste back the reply, and check the preview.
 
 Setup shows what your choices will cost, such as "about 12 seconds a day", and when to expect the first links.
@@ -167,7 +177,7 @@ Plain TypeScript, separate from the screens and the database. History goes in, c
 
 1. **Your usual.** The spread of your real results, centred on the median.
 2. **Patterns.** A target against its own past: what followed last time things looked like this. It looks back up to 4 results, and less when it has few examples. Missed days break the memory. It ignores clues. For quick two-way picks it looks back 3, and also learns habits as repeating or switching, so "after two the same, you switch" counts as one habit whichever side it starts on.
-3. **Links.** A target against its clues, using Bayesian regression. It splits credit between overlapping clues and starts out assuming every clue does nothing. Daily theories get the weekday as a free clue.
+3. **Links.** A target against its clues, using Bayesian regression. It splits credit between overlapping clues and starts out assuming every clue does nothing. Daily theories get the weekday as a free clue. Number clues are measured from their average, in usual distances, so marks out of 100 and hours of sleep are treated alike.
 
 Recent results count more in all three: a result counts half as much after 60 further ones.
 
@@ -206,7 +216,7 @@ If you almost always do something, a yes/no call about it will be right and dull
 
 A clue also needs variety: 5 results for each answer of a yes/no or pick-one clue, or 10 results with differing values for a number clue.
 
-For yes/no and pick-one targets, a link's size is a change in likelihood, such as "20 points less likely".
+For yes/no and pick-one targets, a link's size is a change in likelihood, such as "20 points less likely". For a number clue, that is the change when it is clearly above its average.
 
 ### Shifts
 
@@ -243,7 +253,7 @@ When lower is the win, the same idea flips: "You'll go past 500 rupees tomorrow,
 
 Links are always "usually", because they are patterns and not proof of a cause.
 
-Each situation has at least three wordings, and the same one is never used twice in a row. "Tomorrow" becomes "next time" for theories that aren't daily. Sayings written by your AI replace the claim once the app is over 60% sure.
+Each situation has at least three wordings, and the same one is never used twice in a row. "Tomorrow" becomes "this time" for theories that aren't daily. Sayings written by your AI replace the claim once the app is over 60% sure.
 
 ## 7. The setup prompt
 
@@ -297,7 +307,7 @@ Rules:
 - "sayings" uses under and over with {line} for number, yes and no for
   yes_no, and pick with {option} for pick_one. Make them bold, but about
   the number and never about me as a person. Say "tomorrow" for a daily
-  pace and "next time" otherwise.
+  pace and "this time" otherwise.
 - Aim for 1 target and 2 clues. Never more than 3 targets and 5 clues.
 - Every clue must be known before the target happens.
 - Every question must take seconds to answer. Don't write "today" in a
@@ -335,6 +345,7 @@ Telemetry/
   engine/tests/  tests and fake users
   db/            tables, reading, writing, backups
   app/           screens
+  scripts/       start, stop, restore, desktop shortcut
   data/          telemetry.db and backups (never in git)
 ```
 
@@ -344,7 +355,7 @@ Telemetry/
 |---|---|
 | `theories` | name, pace, created date, archived or not |
 | `questions` | name, wording, type, unit, options, win, sayings |
-| `theory_questions` | which questions a theory uses, each as a target or a clue |
+| `theory_questions` | which questions a theory uses, each as a target or a clue, and when a clue was removed |
 | `turns` | the day (shared by all daily theories) or the turn of one theory; open, settled or skipped |
 | `answers` | question, turn, value, when entered, when corrected, filled in late or not |
 | `calls` | theory, target, turn, the side, line or option, % sure, each method's vote, the sentence, when made, engine version |
@@ -446,9 +457,38 @@ Adding a theory by hand, the full daily visit, the moving line, and every awkwar
 
 **Check:** one target and two clues take about 10 seconds. A backup restores correctly. You start your first real theory.
 
+**Result, 26 December 2026:** built. The first real theory is still to come.
+
+- A visit with one target and two clues is about 8 key presses. The 10 seconds still need timing by a person.
+- The desktop shortcut opens a running app at once, and starts a stopped one in about 3 seconds with no window.
+- A backup is made on the first use of each day. Restoring one was tested on trial data. What it replaces is set aside, never deleted.
+- Backups sit in `data/backups` on the same laptop, so they don't help if the laptop is lost or its disk fails.
+- Upgrading the real database kept all 530 left/right picks, after a safety copy.
+
+**First real theory, same day:** Pass, from marks and attendance. Its 4 entries showed two mistakes, now fixed (engine version 3):
+
+- Each result was predicted from the clues of the entry before it, so the rule could never be found. An entry's own clues are now asked first.
+- With a yes/no or pick-one target, clues as large as 40 or 80 sent the calculation out of control, and the clues were then ignored. Earlier tests only used small numbers.
+
+| Made-up entries: a pass needs 40 marks and 75 attendance | Before | After | Usual |
+|---|---|---|---|
+| Right, entries 1-30 | 51% | 76% | 52% |
+| Right, entries 61-100 | 58% | 84% | 58% |
+
+Both links showed by entry 28 in the middle case, and by entry 43 in 9 of 10. Useless clues were shown at some point 6 times in 300, and 0 were left after 150 entries. On the real data from step 2, the strong links gave the same results within 1 point. Oil and the S&P 500 up or down went from 57% to 54%, which is within luck.
+
+| Command | Does |
+|---|---|
+| `npm run open` | The same as the shortcut |
+| `npm run stop` | Stops the app |
+| `npm run restore` | Lists the backups, or puts one back |
+| `npm run shortcut` | Makes the desktop shortcut again, if the folder moves |
+
 ### Step 4: Zooming in
 
 The theory map with what-if, and the target and link pages.
+
+**Same-day links for daily theories** come with this step. The main call stays about tomorrow, but the map also shows what goes together on the same day, such as less sleep and less exercise. Checking more pairs means more flukes, so these need stricter proof, tested on fake users before any is shown.
 
 **Check:** every number on screen matches the engine. Flipping clues saves nothing.
 

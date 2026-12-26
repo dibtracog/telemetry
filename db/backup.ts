@@ -1,0 +1,57 @@
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+/** How many daily backups to keep. */
+export const KEEP = 7;
+const DAILY = /^telemetry-\d{4}-\d\d-\d\d\.db$/;
+
+export const backupFolder = (path: string): string => join(dirname(path), 'backups');
+
+function check(path: string): void {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    const { integrity_check: result } = db.prepare('PRAGMA integrity_check').get() as { integrity_check: string };
+    if (result !== 'ok') throw new Error(`${path} is damaged: ${result}`);
+    db.prepare('SELECT COUNT(*) FROM answers').get();
+  } finally {
+    db.close();
+  }
+}
+
+/** Copies the whole database to a file, and only gives it its real name once it has been checked. */
+export function backupTo(db: DatabaseSync, file: string): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const unfinished = `${file}.part`;
+  rmSync(unfinished, { force: true });
+  db.prepare('VACUUM INTO ?').run(unfinished);
+  check(unfinished);
+  renameSync(unfinished, file);
+}
+
+/** One backup a day, made before that day's first change. Only the oldest daily ones are ever removed. */
+export function dailyBackup(db: DatabaseSync, path: string, today: string): boolean {
+  const folder = backupFolder(path);
+  const file = join(folder, `telemetry-${today}.db`);
+  if (existsSync(file)) return false;
+  if (!db.prepare('SELECT 1 FROM answers LIMIT 1').get()) return false;
+  backupTo(db, file);
+  for (const old of listDaily(folder).slice(KEEP)) rmSync(join(folder, old));
+  return true;
+}
+
+/** Newest first. */
+export const listDaily = (folder: string): string[] => (existsSync(folder) ? readdirSync(folder).filter((f) => DAILY.test(f)).sort().reverse() : []);
+
+/** Puts a backup back. What was there is set aside, never deleted. The app must not be running. */
+export function restore(path: string, backup: string, stamp: string): string | null {
+  check(backup);
+  let aside: string | null = null;
+  if (existsSync(path)) {
+    aside = join(backupFolder(path), `replaced-${stamp}.db`);
+    mkdirSync(dirname(aside), { recursive: true });
+    renameSync(path, aside);
+  }
+  copyFileSync(backup, path);
+  return aside;
+}

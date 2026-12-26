@@ -5,6 +5,10 @@
   "type": "module",
   "scripts": {
     "start": "node scripts/app.mjs start",
+    "open": "node scripts/open.mjs",
+    "stop": "node scripts/stop.mjs",
+    "shortcut": "node scripts/shortcut.mjs",
+    "restore": "node scripts/restore.mjs",
     "dev": "node scripts/app.mjs dev --data data/trial --port 4311",
     "build": "node scripts/app.mjs build",
     "test": "node --test \"engine/tests/*.test.ts\" \"db/tests/*.test.ts\" && npm run test:speed",

@@ -1,6 +1,8 @@
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { backupFolder, backupTo, dailyBackup } from './backup.ts';
+import { dayOf } from './days.ts';
 
 const SCHEMA = `
 CREATE TABLE theories (
@@ -80,7 +82,13 @@ WHEN EXISTS (SELECT 1 FROM answers WHERE turn_id = NEW.turn_id AND question_id =
 BEGIN SELECT RAISE(ABORT, 'a call must be made before the answer'); END;
 `;
 
-const VERSION = 1;
+/** Each entry moves the database up one version. Old entries never change. */
+const UPGRADES = [
+  SCHEMA,
+  // A removed clue stays on record, so old reasons can still name it.
+  'ALTER TABLE theory_questions ADD COLUMN removed_at TEXT;',
+];
+const VERSION = UPGRADES.length;
 
 /** Runs everything or nothing, so a crash can't leave half a turn behind. */
 export function together<T>(db: DatabaseSync, work: () => T): T {
@@ -96,6 +104,7 @@ export function together<T>(db: DatabaseSync, work: () => T): T {
 }
 
 export function openDatabase(path: string): DatabaseSync {
+  mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
   const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
@@ -103,23 +112,27 @@ export function openDatabase(path: string): DatabaseSync {
     db.close();
     throw new Error('This data was saved by a newer version of the app.');
   }
-  if (version === 0) {
+  if (version < VERSION) {
+    const safety = join(backupFolder(path), `before-version-${VERSION}.db`);
+    if (version > 0 && !existsSync(safety)) backupTo(db, safety);
     together(db, () => {
-      db.exec(SCHEMA);
+      for (const upgrade of UPGRADES.slice(version)) db.exec(upgrade);
       db.exec(`PRAGMA user_version = ${VERSION}`);
     });
   }
   return db;
 }
 
-const shared = globalThis as { telemetryDb?: DatabaseSync };
+const shared = globalThis as { telemetryDb?: DatabaseSync; telemetryPath?: string };
+
+export const databasePath = (): string => join(process.env.TELEMETRY_DATA ?? join(process.cwd(), 'data'), 'telemetry.db');
 
 /** The app's own database. Tests and trial runs point TELEMETRY_DATA somewhere else. */
 export function appDatabase(): DatabaseSync {
   if (!shared.telemetryDb) {
-    const folder = process.env.TELEMETRY_DATA ?? join(process.cwd(), 'data');
-    mkdirSync(folder, { recursive: true });
-    shared.telemetryDb = openDatabase(join(folder, 'telemetry.db'));
+    shared.telemetryPath = databasePath();
+    shared.telemetryDb = openDatabase(shared.telemetryPath);
   }
+  dailyBackup(shared.telemetryDb, shared.telemetryPath!, dayOf(new Date()));
   return shared.telemetryDb;
 }
