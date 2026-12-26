@@ -5,13 +5,13 @@ import type { NewQuestion } from '../../db/theories.ts';
 import { Choice, FIELD } from './controls.tsx';
 
 type Type = NewQuestion['type'];
-type Win = NonNullable<NewQuestion['win']>;
+export type Win = NonNullable<NewQuestion['win']>;
 export type Draft = { name: string; type: Type; chosen: boolean; unit: string; options: string; win: Win };
 
 export const blank = (type: Type): Draft => ({ name: '', type, chosen: false, unit: '', options: '', win: 'none' });
 
 const TYPES = [['number', 'A number'], ['yes_no', 'Yes or no'], ['pick_one', 'Pick one']] as const;
-const WINS = {
+export const WINS = {
   number: [['higher', 'More is better'], ['lower', 'Less is better'], ['none', 'Neither']],
   yes_no: [['yes', 'Yes is better'], ['no', 'No is better'], ['none', 'Neither']],
 } as const;

@@ -1,57 +1,45 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { TheoryMap } from '../../db/insights.ts';
-import type { NewClue } from '../../db/theories.ts';
 import type { Ask, TheoryPage } from '../../db/visits.ts';
-import { Button, post } from './controls.tsx';
+import { Button } from './controls.tsx';
 import { Correct, shownValue } from './Correct.tsx';
 import { MapView } from './MapView.tsx';
-import { blank, QuestionFields, toQuestion } from './questions.tsx';
 
 /** "Friday 25 December" as "Fri 25 Dec", to fit a table. */
 const shortDay = (title: string): string => title.replace(/^(\w{3})\w* (\d+) (\w{3})\w*$/, '$1 $2 $3');
 const H2 = 'loud text-[30px] sm:text-[38px]';
 
-/** One theory: its map, its clues, and the answers so far, which can be corrected. */
-export function Theory({ page, map, shared, room }: { page: TheoryPage; map: TheoryMap; shared: { id: number; name: string }[]; room: number }) {
+/** One theory: its map, and the answers so far, which can be corrected. */
+export function Theory({ page, map }: { page: TheoryPage; map: TheoryMap }) {
   const router = useRouter();
   const [editing, setEditing] = useState<{ turn: number; q: Ask; title: string; value: number | null } | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState(blank('yes_no'));
-  const [stopping, setStopping] = useState(false);
-  const [problem, setProblem] = useState('');
   const daily = page.pace === 'daily';
-  const home = daily ? '/' : page.archived ? '/add' : `/play/${page.id}`;
+  const home = daily ? '/' : page.archived ? '/manage' : `/play/${page.id}`;
   const questions = [...page.targets, ...page.clues.filter((c) => !page.targets.some((t) => t.id === c.id))];
-
-  const send = async (change: string, extra: object = {}): Promise<void> => {
-    const sent = await post('/api/theories', { change, theory: page.id, ...extra });
-    setProblem(sent.problem);
-    if (!sent.ok) return;
-    setAdding(false);
-    setStopping(false);
-    setDraft(blank('yes_no'));
-    router.refresh();
-  };
-  const addClue = (clue: NewClue): Promise<void> => send('add_clue', { clue });
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
       if (editing) setEditing(null);
-      else if (adding) setAdding(false);
       else router.push(home);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [adding, editing, home, router]);
+  }, [editing, home, router]);
 
   return (
     <div className="gutter mx-auto w-full max-w-[1240px] space-y-14 pt-8 pb-16">
       <div>
-        <h1 className="loud text-[clamp(40px,6vw,84px)]">{page.name}</h1>
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+          <h1 className="loud min-w-0 text-[clamp(40px,6vw,84px)]">{page.name}</h1>
+          <Link prefetch={false} href={`/manage#theory-${page.id}`} className="border-2 border-current px-5 py-2.5 font-dial text-[17px] font-semibold hover:bg-well">
+            Edit theory
+          </Link>
+        </div>
         {page.archived && <p className="mt-3">Stopped. Everything you recorded is still here.</p>}
         <div className="mt-5">
           <MapView map={map} daily={daily} stopped={page.archived} />
@@ -102,75 +90,6 @@ export function Theory({ page, map, shared, room }: { page: TheoryPage; map: The
           </div>
         </section>
       )}
-
-      <section className="max-w-[720px]">
-        <h2 className={H2}>Clues</h2>
-        <ul className="mt-2">
-          {page.clues.map((c) => (
-            <li key={c.id} className="flex items-center justify-between gap-4 border-b border-edge">
-              <span className="min-w-0 break-words">{c.name}</span>
-              <Button kind="quiet" aria-label={`Remove ${c.name}`} onClick={() => void send('remove_clue', { question: c.id })}>
-                Remove
-              </Button>
-            </li>
-          ))}
-        </ul>
-        {adding ? (
-          <div className="mt-5 space-y-4">
-            {shared.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-quiet">You already answer:</span>
-                {shared.map((q) => (
-                  <Button key={q.id} onClick={() => void addClue({ existing: q.id })}>
-                    {q.name}
-                  </Button>
-                ))}
-              </div>
-            )}
-            <QuestionFields label="New clue" placeholder="Rain" draft={draft} onChange={setDraft} />
-            <div className="flex flex-wrap items-center gap-6">
-              <Button kind="main" disabled={!draft.name.trim()} onClick={() => void addClue(toQuestion(draft))}>
-                Add clue
-              </Button>
-              <Button kind="quiet" onClick={() => setAdding(false)}>
-                Cancel
-              </Button>
-            </div>
-          </div>
-        ) : (
-          room > 0 &&
-          !page.archived && (
-            <Button className="mt-5" onClick={() => setAdding(true)}>
-              Add a clue
-            </Button>
-          )
-        )}
-        {problem && (
-          <p role="alert" className="mt-4 bg-ink px-4 py-2 text-canvas">
-            {problem}
-          </p>
-        )}
-      </section>
-
-      <section className="border-t border-edge pt-5">
-        {page.archived ? (
-          <Button kind="main" onClick={() => void send('resume')}>
-            Start it again
-          </Button>
-        ) : stopping ? (
-          <div className="flex flex-wrap items-center gap-6">
-            <span>I'll stop asking, and keep everything.</span>
-            <Button onClick={() => void send('stop')}>Stop it</Button>
-            <Button kind="quiet" onClick={() => setStopping(false)}>
-              Cancel
-            </Button>
-          </div>
-        ) : (
-          <Button kind="quiet" onClick={() => setStopping(true)}>
-            Stop this theory
-          </Button>
-        )}
-      </section>
     </div>
   );
 }

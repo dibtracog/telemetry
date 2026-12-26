@@ -1,5 +1,5 @@
 // Lists the backups, or puts one back: npm run restore [-- telemetry-2026-12-26.db]
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { backupFolder, listDaily, restore } from '../db/backup.ts';
 import { root, whoIsThere } from './shared.mjs';
@@ -10,7 +10,9 @@ const name = process.argv[2];
 
 if (!name) {
   const all = listDaily(folder);
+  const deletions = existsSync(folder) ? readdirSync(folder).filter((f) => f.startsWith('before-deleting-')).sort().reverse() : [];
   console.log(all.length ? `Backups, newest first:\n${all.map((f) => `  ${f}`).join('\n')}\n\nTo put one back: npm run restore -- ${all[0]}` : 'There are no backups yet. The first is made once you have recorded something.');
+  if (deletions.length) console.log(`\nMade just before you deleted a theory:\n${deletions.map((f) => `  ${f}`).join('\n')}`);
 } else if (!existsSync(join(folder, basename(name)))) {
   console.error(`There is no backup called ${name}.`);
   process.exitCode = 1;

@@ -9,7 +9,8 @@ export type Theory = {
   created: string;
   targets: AskedQuestion[];
   clues: AskedQuestion[];
-  /** Clues that were removed. Old reasons may still mention them. */
+  /** Removed, but kept with their answers. Old reasons may still mention the clues. */
+  oldTargets: AskedQuestion[];
   oldClues: AskedQuestion[];
 };
 
@@ -40,8 +41,9 @@ export function loadTheory(db: DatabaseSync, id: number): Theory {
     .all(id) as unknown as QuestionRow[];
   return {
     ...theory,
-    targets: rows.filter((r) => r.role === 'target').map(toQuestion),
+    targets: rows.filter((r) => r.role === 'target' && !r.removed_at).map(toQuestion),
     clues: rows.filter((r) => r.role === 'clue' && !r.removed_at).map(toQuestion),
+    oldTargets: rows.filter((r) => r.role === 'target' && r.removed_at).map(toQuestion),
     oldClues: rows.filter((r) => r.role === 'clue' && r.removed_at).map(toQuestion),
   };
 }
@@ -115,7 +117,7 @@ export class Refused extends RangeError {}
 
 const WINS: Record<Question['type'], readonly string[]> = { number: ['higher', 'lower', 'none'], yes_no: ['yes', 'no', 'none'], pick_one: ['none'] };
 
-function text(value: unknown, what: string, longest: number): string {
+export function text(value: unknown, what: string, longest: number): string {
   // Invisible characters could make a name look like something it isn't.
   const s = typeof value === 'string' ? value.replace(/\s+/g, ' ').replace(/\p{C}/gu, '').trim() : '';
   if (!s) throw new Refused(`${what} is missing.`);
@@ -145,7 +147,7 @@ function cleanSayings(q: NewQuestion, name: string, pace: Pace): Question['sayin
 
 type CleanQuestion = Omit<Required<NewQuestion>, 'sayings'> & Pick<NewQuestion, 'sayings'>;
 
-function cleanQuestion(q: NewQuestion, role: 'target' | 'clue', pace: Pace): CleanQuestion {
+export function cleanQuestion(q: NewQuestion, role: 'target' | 'clue', pace: Pace): CleanQuestion {
   const name = text(q?.name, role === 'target' ? 'The name of what to predict' : 'The name of a clue', 40);
   if (!Object.hasOwn(WINS, q.type)) throw new Refused(`Choose how "${name}" is answered.`);
   const win = q.win ?? 'none';
@@ -168,7 +170,7 @@ export function wordingFor(q: { name: string; type: Question['type']; unit?: str
   return q.type === 'yes_no' ? `${q.name}: yes or no?` : `${q.name}: which one?`;
 }
 
-function saveQuestion(db: DatabaseSync, q: CleanQuestion, now: string): number {
+export function saveQuestion(db: DatabaseSync, q: CleanQuestion, now: string): number {
   return Number(
     db
       .prepare('INSERT INTO questions (name, wording, type, unit, options, win, sayings, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -183,7 +185,7 @@ export function sharedQuestions(db: DatabaseSync): AskedQuestion[] {
   return [...all.values()];
 }
 
-function linkQuestion(db: DatabaseSync, theory: number, question: number, role: 'target' | 'clue', position: number): void {
+export function linkQuestion(db: DatabaseSync, theory: number, question: number, role: 'target' | 'clue', position: number): void {
   db.prepare(
     `INSERT INTO theory_questions (theory_id, question_id, role, position) VALUES (?, ?, ?, ?)
      ON CONFLICT (theory_id, question_id, role) DO UPDATE SET removed_at = NULL, position = excluded.position`,
@@ -202,7 +204,7 @@ function clueId(db: DatabaseSync, clue: NewClue, pace: Pace, targets: number[], 
   return saveQuestion(db, cleanQuestion(clue, 'clue', pace), now);
 }
 
-function noTwins(db: DatabaseSync, theory: number): void {
+export function noTwins(db: DatabaseSync, theory: number): void {
   const { targets, clues } = loadTheory(db, theory);
   const unique = new Map([...targets, ...clues].map((q) => [q.id, q.name.toLowerCase()]));
   if (new Set(unique.values()).size < unique.size) throw new Refused('Two of these have the same name.');

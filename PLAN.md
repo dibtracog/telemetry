@@ -81,8 +81,14 @@ There is one home screen. Everything else is zooming in.
 | Level | Shows | You can |
 |---|---|---|
 | **Today** | The call as a split screen, one target at a time. Once you're done, it rests on tomorrow's call | Answer, skip, move between calls |
-| **Map** | Clues on the left, targets on the right, links drawn between them. Daily theories switch between "What drives the next day" and "What goes together". Your answers are listed below | Change a clue and watch the calls change. A banner says "What if: nothing is saved". Correct an answer, add or remove clues, stop the theory |
+| **Map** | Clues on the left, targets on the right, links drawn between them. Daily theories switch between "What drives the next day" and "What goes together". Your answers are listed below | Change a clue and watch the calls change. A banner says "What if: nothing is saved". Correct an answer |
 | **Target** | Every result against its call, the track record, how the three methods voted, what it's linked to, and what changed | Step through past calls |
+
+**Manage** is always at the top right. It lists every theory, running or stopped, with everything you can change:
+
+- **Theory:** rename, stop, start again, or delete.
+- **Targets and clues:** add, edit or remove. Editing changes the name, the question, the option names and what counts as a win. A removed one keeps its answers and can be put back.
+- **Deleting a theory** is the only thing that can't be undone in the app. It says how much goes, keeps any answers another theory uses, and makes a backup just before.
 
 ### Starting out
 
@@ -107,7 +113,7 @@ A call is shown straight away, so you can try to beat it. It is hidden while you
 | You leave a clue blank | It counts as unknown and has no effect on the call |
 | You enter 300 instead of 30 | It asks "300, really?" when a value is far outside your past results |
 | You correct an old entry | The app relearns from the corrected history. The call never changes, but its result is rechecked |
-| You change a theory | You can add or remove clues any time. Changing what a question means, or its unit, starts a new target |
+| You change a theory | You can add, rename or remove clues and targets any time. Once there are answers, the unit, the answer type and the number of options are fixed, so a change there means adding a new one |
 
 ## 4. The look
 
@@ -348,12 +354,12 @@ Telemetry/
 |---|---|
 | `theories` | name, pace, created date, archived or not |
 | `questions` | name, wording, type, unit, options, win, sayings |
-| `theory_questions` | which questions a theory uses, each as a target or a clue, and when a clue was removed |
+| `theory_questions` | which questions a theory uses, each as a target or a clue, and when one was removed |
 | `turns` | the day (shared by all daily theories) or the turn of one theory; open, settled or skipped |
 | `answers` | question, turn, value, when entered, when corrected, filled in late or not |
 | `calls` | theory, target, turn, the side, line or option, % sure, each method's vote, the sentence, when made, engine version |
 
-A call is saved before you can answer it, and never edited afterwards. That is what makes the track record trustworthy.
+A call is saved before you can answer it, and never edited afterwards. A single call can't be deleted either, only a whole theory with its entire record. That is what makes the track record trustworthy.
 
 ## 9. Build steps
 
