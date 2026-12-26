@@ -6,7 +6,7 @@ import { claimSentence, effectWords, reasonSentence, revealSentence, verdict } f
 import { invert, normalCdf } from '../math.ts';
 import { matchDepths } from '../patterns.ts';
 import type { Call, Claim, Question, Turn } from '../types.ts';
-import { exercise, leftRight, taps, tired, tiredUser } from './fakes.ts';
+import { Dice, exercise, leftRight, taps, tired, tiredUser } from './fakes.ts';
 
 const day = (n: number, extra: Partial<Turn> = {}): Turn => ({ clues: {}, weekday: 0, results: { exercise: n }, ...extra });
 const call = (claim: Claim, sure = 0.79): Call => ({
@@ -174,6 +174,49 @@ test('reveals and reasons read naturally', () => {
   assert.equal(effectWords(-0.2, { id: 'r', name: 'r', type: 'yes_no' }), 'a yes is 20 points less likely');
   const left: Claim = { kind: 'option', option: 1 };
   assert.equal(reasonSentence({ kind: 'pattern', previous: ['left', 'left'], hits: 8, total: 10 }, leftRight, [], left), 'After left, left, it was right 8 times out of 10.');
+});
+
+test('a two-way habit is learned as one habit, whichever side it starts on', () => {
+  const picks = (sides: string): Turn[] => [...sides].map((s) => ({ clues: {}, results: { side: s === 'R' ? 1 : 0 } }));
+  const next = (sides: string): Call => replay(leftRight, [], 'quick', picks(sides)).next({ clues: {} })!;
+  // Doubles on the left were always followed by a switch. A double on the right has never happened.
+  const seen = 'LLRLRLLRLLRLRLLRLLRLRLLRR';
+  const claim = next(seen).claim;
+  assert.ok(claim.kind === 'option' && claim.option === 0);
+  const flipped = (s: string): string => [...s].map((c) => (c === 'L' ? 'R' : 'L')).join('');
+  assert.ok(Math.abs(next(seen).sure - next(flipped(seen)).sure) < 1e-9);
+  const say = (previous: boolean[], switched: boolean): string => reasonSentence({ kind: 'switching', previous, switched, hits: 25, total: 33 }, leftRight, [], claim);
+  assert.equal(say([false], true), 'After two the same, you switched 25 times out of 33.');
+  assert.equal(say([], false), 'You repeated 25 times out of 33.');
+  assert.equal(say([true, false], true), 'After a switch, then a repeat, you switched 25 times out of 33.');
+});
+
+test('a number clue is explained in the direction that led to the call', () => {
+  const sleep: Question = { id: 'sleep', name: 'Sleep', type: 'number', unit: 'hour' };
+  const link = { clue: 'sleep', stage: 'link', effect: 6, sure: 0.999 } as const;
+  const say = (claim: Claim, target = exercise): string => reasonSentence({ kind: 'link', link: target === exercise ? link : { ...link, effect: 0.1 }, value: 7 }, target, [sleep], claim);
+  assert.equal(say({ kind: 'number', side: 'over', line: 30 }), 'Each extra hour of sleep usually means 6 more minutes.');
+  assert.equal(say({ kind: 'number', side: 'under', line: 10 }), 'Each hour less of sleep usually means 6 fewer minutes.');
+  const ran: Question = { id: 'ran', name: 'Ran', type: 'yes_no' };
+  assert.equal(say({ kind: 'option', option: 1 }, ran), 'With more sleep, a yes is 10 points more likely.');
+  assert.equal(say({ kind: 'option', option: 0 }, ran), 'With less sleep, a yes is 10 points less likely.');
+});
+
+test('with several options, a link reason is about the option that was called', () => {
+  const drink: Question = { id: 'drink', name: 'Drink', type: 'pick_one', options: ['tea', 'coffee', 'water'] };
+  const dice = new Dice(11);
+  const turns = Array.from({ length: 200 }, (_, i): Turn => {
+    const isTired = dice.chance(0.5);
+    const usual = isTired ? 1 : 0;
+    return { clues: { tired: isTired }, weekday: i % 7, results: { drink: dice.chance(0.75) ? usual : 2 } };
+  });
+  let linkReasons = 0;
+  for (const { call: c } of replay(drink, [tired], 'daily', turns).past) {
+    if (c.reason.kind !== 'link' || c.claim.kind !== 'option') continue;
+    linkReasons++;
+    assert.equal(c.reason.link.outcome, c.claim.option);
+  }
+  assert.ok(linkReasons > 50);
 });
 
 test('a link is only given as the reason when it is proven and pushes the same way as the call', () => {

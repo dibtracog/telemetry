@@ -137,6 +137,14 @@ export function reasonSentence(reason: Reason, target: Question, clues: Question
       }
       return `After ${reason.previous.join(', ')}, it was ${optionName(target, claim.option)} ${share}.`;
     }
+    case 'switching': {
+      const [first, second] = reason.previous;
+      const act = `you ${reason.switched ? 'switched' : 'repeated'} ${reason.hits} times out of ${reason.total}`;
+      if (first === undefined) return `${upperFirst(act)}.`;
+      if (second === undefined) return `After ${first ? 'a switch' : 'two the same'}, ${act}.`;
+      if (first === second) return `After ${first ? 'two switches' : 'three the same'}, ${act}.`;
+      return `After ${first ? 'a switch, then a repeat' : 'a repeat, then a switch'}, ${act}.`;
+    }
     case 'link': {
       const { link, value } = reason;
       const words = effectWords(link.effect, target, link.outcome);
@@ -144,7 +152,14 @@ export function reasonSentence(reason: Reason, target: Question, clues: Question
       if (link.clue === WEEKDAY) return number ? `${DAYS[value]} usually mean ${words}.` : `On ${DAYS[value]}, ${words}.`;
       const clue = clues.find((c) => c.id === link.clue);
       const name = clue?.name ?? link.clue;
-      if (clue?.type === 'number') return number ? `Each extra ${clue.unit ?? 'point'} of ${name.toLowerCase()} usually means ${words}.` : `With more ${name.toLowerCase()}, ${words}.`;
+      if (clue?.type === 'number') {
+        // Say it the way that led to this call: a low clue is explained by what less of it does.
+        const upwards = claim.kind === 'number' ? claim.side === 'over' : claim.option === (link.outcome ?? 1);
+        const more = link.effect > 0 === upwards;
+        const change = more ? words : effectWords(-link.effect, target, link.outcome);
+        const unit = clue.unit ?? 'point';
+        return number ? `Each ${more ? `extra ${unit}` : `${unit} less`} of ${name.toLowerCase()} usually means ${change}.` : `With ${more ? 'more' : 'less'} ${name.toLowerCase()}, ${change}.`;
+      }
       if (clue?.type === 'pick_one') return number ? `${name}: ${optionName(clue, value)} usually means ${words}.` : `${name}: with ${optionName(clue, value)}, ${words}.`;
       const sentence = number ? `${name} usually means ${words}` : `${name}: with a yes, ${words}`;
       return value === 1 ? `${sentence}.` : `${sentence}, and this time it's a no.`;

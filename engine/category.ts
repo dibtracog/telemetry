@@ -1,7 +1,7 @@
 import { buildColumns, buildContrasts, encode, StageTracker, Variety, type Column, type Contrast } from './clues.ts';
 import { AGE_WEIGHT, clamp, dot, fastCdf, invert, sigmoid } from './math.ts';
 import { matchDepths } from './patterns.ts';
-import { MEMORY, WINDOW } from './settings.ts';
+import { MEMORY, QUICK_MEMORY, WINDOW } from './settings.ts';
 import type { Known, Link, Pace, Question } from './types.ts';
 
 /** Tuned on fake users: smaller is slow to notice strong clues, larger makes it boast. */
@@ -18,6 +18,9 @@ export class CategoryTarget {
   readonly outcomes: number;
   readonly columns: Column[];
   readonly contrasts: Contrast[];
+  /** Two quick options are mirror images, so habits are also learned as repeating or switching. */
+  readonly mirrored: boolean;
+  readonly memory: number;
   private values: number[] = [];
   private rows: Float64Array[] = [];
   private gaps: boolean[] = [];
@@ -30,6 +33,8 @@ export class CategoryTarget {
 
   constructor(outcomes: number, clues: Question[], pace: Pace) {
     this.outcomes = outcomes;
+    this.mirrored = pace === 'quick' && outcomes === 2;
+    this.memory = this.mirrored ? QUICK_MEMORY : MEMORY;
     this.columns = buildColumns(clues, pace);
     this.contrasts = buildContrasts(this.columns);
     this.size = this.columns.length + 1;
@@ -191,13 +196,44 @@ export class CategoryTarget {
     });
   }
 
+  /** Whether each past pick switched sides, or null when the one before it is unknown. */
+  switches(): (boolean | null)[] {
+    return this.values.map((v, i) => (i === 0 || this.gaps[i] ? null : v !== this.values[i - 1]));
+  }
+
+  /**
+   * The chances from repeating and switching alone. "After two the same, you
+   * switch" is one habit here, not one for each side, so it shows up sooner.
+   */
+  private switching(start: number): number[] {
+    const n = this.count;
+    const switched = this.switches();
+    const depths = matchDepths(n, start, (p, q) => switched[p] !== null && switched[p] === switched[q], this.gaps, false);
+    let chance = 0.5;
+    // Each step back compares two picks, so it already covers one more pick.
+    for (let k = 0; k < this.memory; k++) {
+      let yes = 0;
+      let total = 0;
+      for (let i = start; i < n; i++) {
+        if (switched[i] === null || depths[i] < k) continue;
+        const w = AGE_WEIGHT[n - 1 - i];
+        total += w;
+        if (switched[i]) yes += w;
+      }
+      if (!total) break;
+      chance = (yes + MODESTY * chance) / (total + MODESTY);
+    }
+    const last = this.values[n - 1];
+    return [0, 1].map((o) => (o === last ? 1 - chance : chance));
+  }
+
   forecast(row: Float64Array, gapNow: boolean): Chances {
     const n = this.count;
     const start = Math.max(0, n - WINDOW);
     const depths = matchDepths(n, start, (p, q) => this.values[p] === this.values[q], this.gaps, gapNow);
     let chances: number[] = Array(this.outcomes).fill(1 / this.outcomes);
     let usual = chances;
-    for (let k = 0; k <= MEMORY; k++) {
+    for (let k = 0; k <= this.memory; k++) {
       const seen: number[] = Array(this.outcomes).fill(0);
       let total = 0;
       for (let i = start; i < n; i++) {
@@ -210,6 +246,11 @@ export class CategoryTarget {
       const previous = chances;
       chances = seen.map((s, o) => (s + MODESTY * previous[o]) / (total + MODESTY));
       if (k === 0) usual = chances;
+    }
+
+    if (this.mirrored && !gapNow && n > 1) {
+      const other = this.switching(start);
+      chances = chances.map((p, o) => (p + other[o]) / 2);
     }
 
     let links = usual;

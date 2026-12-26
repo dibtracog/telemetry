@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "telemetry", "runtimeExecutable": "node", "runtimeArgs": ["scripts/app.mjs", "start"], "port": 4310, "url": "http://127.0.0.1:4310" },
+    { "name": "telemetry-trial", "runtimeExecutable": "node", "runtimeArgs": ["scripts/app.mjs", "start", "--data", "data/trial", "--port", "4311"], "port": 4311, "url": "http://127.0.0.1:4311" }
+  ]
+}

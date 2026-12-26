@@ -1,6 +1,6 @@
 # Telemetry: final plan
 
-Status: step 1 (the engine) is built and passes its tests. No screens yet.
+Status: steps 1 (the engine) and 2 (left/right, playable) are built and pass their checks. Run `npm start`, then open http://127.0.0.1:4310.
 
 ## 1. The idea
 
@@ -166,7 +166,7 @@ Plain TypeScript, separate from the screens and the database. History goes in, c
 ### Three methods
 
 1. **Your usual.** The spread of your real results, centred on the median.
-2. **Patterns.** A target against its own past: what followed last time things looked like this. It looks back up to 4 results, and less when it has few examples. Missed days break the memory. It ignores clues.
+2. **Patterns.** A target against its own past: what followed last time things looked like this. It looks back up to 4 results, and less when it has few examples. Missed days break the memory. It ignores clues. For quick two-way picks it looks back 3, and also learns habits as repeating or switching, so "after two the same, you switch" counts as one habit whichever side it starts on.
 3. **Links.** A target against its clues, using Bayesian regression. It splits credit between overlapping clues and starts out assuming every clue does nothing. Daily theories get the weekday as a free clue.
 
 Recent results count more in all three: a result counts half as much after 60 further ones.
@@ -193,7 +193,7 @@ If you almost always do something, a yes/no call about it will be right and dull
 
 - **% sure** is corrected against the engine's own record, found by replaying your history in order. It starts cautious and must earn its confidence.
 - It is limited to 60% until a target has 5 results, and never goes above 95%.
-- **The track record** compares the app with "your usual", judged on the same line for the same day. It says "too early to tell" until there are at least 20 calls and the gap is bigger than luck would explain.
+- **The track record** compares the app with "your usual", judged on the same line for the same day. It says "too early to tell" until there are at least 20 calls. After that it says "I can't read you yet" until the gap is bigger than luck would explain.
 - If the app isn't better, it says so: "No edge over your usual yet."
 
 ### When a link is shown
@@ -316,7 +316,7 @@ The app checks the reply for shape, limits, lengths and placeholders before show
 | Tests | Node's built-in test runner | No test library to install |
 | Line, map and charts | Hand-written SVG | They are simple shapes |
 
-Node 24.22.3 on this laptop runs TypeScript tests and uses SQLite with nothing extra installed. Whether the current Next.js (16.5.3), Tailwind (4.3.5) and TypeScript (7.1.2) work together gets checked in step 2. If they don't, we use the newest versions that do.
+Node 24.22.3 on this laptop runs TypeScript tests and uses SQLite with nothing extra installed. Next.js 16.5.3, Tailwind 4.3.5 and TypeScript 7.1.2 work together (checked in step 2).
 
 **Privacy**
 
@@ -398,6 +398,47 @@ The speed limit was 50 ms for relearning. It was changed because the laptop's ow
 The project, the database, the look from section 4, and the Today card with left/right.
 
 **Check:** you play 100 taps using only the arrow keys. Closing the app keeps everything. It looks right in light and dark, and the browser shows no outside requests.
+
+**Result: passed on 26 December 2026.** Played on a separate trial database (`data/trial`), so your own record starts empty.
+
+| Check | Result |
+|---|---|
+| 100 taps with only the arrow keys | All saved, each call made before its answer |
+| How it did on those scripted taps | Right 65 of 99, where the usual gets 44 |
+| Closing and reopening | Same round, same record, same sealed call |
+| Light and dark | Both look right |
+| Outside requests | None |
+| Requests from another website | Refused |
+| Speed | About 20 ms from key press to answer |
+
+The database itself refuses to change or delete a call.
+
+**First real use, same day:** 55 of 115 right, no better than a coin flip. The engine had treated "after left, left" and "after right, right" as unrelated, so it learned one habit at half speed. It now also tracks repeating and switching (engine version 2).
+
+| Player | Before | After | Best possible |
+|---|---|---|---|
+| Random | 50% | 50% | 50% |
+| Switches 60% of the time | 52% | 54% | 60% |
+| Switches 70% of the time | 64% | 67% | 70% |
+| Avoids three in a row | 59% | 60% | 62% |
+| The 115 real calls, replayed | 48% | 54% | Not known |
+
+The last row is hindsight on few taps, so the difference could be luck.
+
+**Second game, with version 2:** 92 of 200 right, so the gain on real taps did not hold up. The habit from the first game was mostly luck: switching after two or more the same was 33 of 54 there and 48 of 86 here. Of 36 simple predictors tried on the second game, the best got 56%, and on true coin flips the best of 36 typically gets 56% too. These taps can't be told apart from random, so left/right is not worth tuning further. The app claimed 51% on average, so it did not bluff.
+
+**Real data with known links, same day:** engine version 2, unchanged, with pass marks written before the run. Prices are 250 trading days to 22 December 2026 (St. Louis Fed). Bike hires are Washington DC, 2011 and 2012 (UCI). Each call used that day's clue and past days only.
+
+| Known clue, and what it predicts | App | Usual | Claimed | Link shown |
+|---|---|---|---|---|
+| Fear index, S&P 500 up or down | 82% | 48% | 77% | Day 29 |
+| Oil, heating oil up or down | 71% | 50% | 69% | Day 24 |
+| Temperature and rain, bike riders 2011 | 77% | 51% | 75% | Days 50 and 253 |
+| Temperature and rain, bike riders 2012 | 77% | 47% | 74% | Days 14 and 305 |
+| Oil, S&P 500 up or down | 57% | 48% | 59% | Day 92 |
+| Yesterday's oil, S&P 500 up or down (should find nothing) | 47% | 48% | 52% | Never |
+
+With shuffled clues, a false link appeared at some point for 9 of 120 clues, and 1 of 120 was still there at the end. On market data alone it was 7 of 40, which is too many.
 
 ### Step 3: Real theories
 

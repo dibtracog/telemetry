@@ -4,12 +4,24 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test \"engine/tests/*.test.ts\" && npm run test:speed",
+    "start": "node scripts/app.mjs start",
+    "dev": "node scripts/app.mjs dev --data data/trial --port 4311",
+    "build": "node scripts/app.mjs build",
+    "test": "node --test \"engine/tests/*.test.ts\" \"db/tests/*.test.ts\" && npm run test:speed",
     "test:speed": "node --test \"engine/tests/speed/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "node scripts/app.mjs typegen && tsc --noEmit"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

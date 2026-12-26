@@ -29,13 +29,15 @@ test('random taps: about 50% right, and it does not pretend otherwise', (t) => {
   assert.ok(r.sure <= 0.53);
 });
 
-for (const [name, right] of [
-  ['switches sides 70% of the time', (p: number[]) => (p.length ? (p.at(-1) ? 0.3 : 0.7) : 0.5)],
-  ['avoids three in a row', (p: number[]) => (p.length > 1 && p.at(-1) === p.at(-2) ? (p.at(-1) ? 0.2 : 0.8) : 0.5)],
+for (const [name, best, right] of [
+  ['switches sides 70% of the time', 0.7, (p: number[]) => (p.length ? (p.at(-1) ? 0.3 : 0.7) : 0.5)],
+  ['switches sides 60% of the time', 0.6, (p: number[]) => (p.length ? (p.at(-1) ? 0.4 : 0.6) : 0.5)],
+  ['avoids three in a row', 0.615, (p: number[]) => (p.length > 1 && p.at(-1) === p.at(-2) ? (p.at(-1) ? 0.2 : 0.8) : 0.5)],
 ] as const) {
-  test(`${name}: beats guessing the usual by at least 5 points`, (t) => {
+  test(`${name}: beats guessing the usual by 5 points, and gets within 6 of the best possible`, (t) => {
     const r = play(right);
     t.diagnostic(`right ${share(r.hits, 1)}, usual ${share(r.usual, 1)}, claimed ${share(r.sure, 1)}`);
     assert.ok(r.hits - r.usual >= 0.05);
+    assert.ok(best - r.hits <= 0.06);
   });
 }

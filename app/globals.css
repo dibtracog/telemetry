@@ -1,0 +1,70 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: light;
+  --canvas: #e6eee8;
+  --card: #f3f8f4;
+  --well: #d9e4dc;
+  --ink: #12231c;
+  --quiet: #466055;
+  --edge: #697e73;
+  /* You are the only colour. Nothing the app says may use it. */
+  --you: #b0124a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: #0e1714;
+    --card: #15211d;
+    --well: #0a110f;
+    --ink: #e4eee8;
+    --quiet: #93a99e;
+    --edge: #5f766b;
+    --you: #ff7a9c;
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-card: var(--card);
+  --color-well: var(--well);
+  --color-ink: var(--ink);
+  --color-quiet: var(--quiet);
+  --color-edge: var(--edge);
+  --color-you: var(--you);
+  --font-dial: Bahnschrift, 'DIN Alternate', 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+  --font-text: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}
+
+@keyframes draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.draw {
+  animation: draw 150ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

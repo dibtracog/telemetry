@@ -3,3 +3,5 @@ data/
 .env*
 .next/
 *.log
+next-env.d.ts
+*.tsbuildinfo

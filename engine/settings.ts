@@ -1,5 +1,5 @@
 /** Values marked "tested" come from the simulations in PLAN.md, section 12. */
-export const ENGINE_VERSION = 1;
+export const ENGINE_VERSION = 2;
 
 /** A result counts half as much after this many further ones (tested). */
 export const HALF_LIFE = 60;
@@ -7,6 +7,8 @@ export const HALF_LIFE = 60;
 export const WINDOW = 200;
 /** How many past results a pattern may look back on. */
 export const MEMORY = 4;
+/** The same for quick two-way picks, where looking less far learns faster (tested). */
+export const QUICK_MEMORY = 3;
 
 /** Bolder than this counts as a real call; below it the engine falls back (tested). */
 export const BOLD = 0.65;

@@ -43,6 +43,8 @@ export type Claim =
 export type Reason =
   | { kind: 'link'; link: Link; value: Value }
   | { kind: 'pattern'; previous: string[]; hits: number; total: number }
+  /** previous: whether each of the picks before switched sides, oldest first. */
+  | { kind: 'switching'; previous: boolean[]; switched: boolean; hits: number; total: number }
   | { kind: 'usual' }
   | { kind: 'early' }
   | { kind: 'none' };
@@ -53,6 +55,8 @@ export type Call = {
   votes: Record<MethodName, Vote>;
   /** Would guessing the usual have made the same claim? */
   usualAgrees: boolean;
+  /** For option claims: the option the usual would have picked. */
+  usualOption?: number;
   reason: Reason;
   engineVersion: number;
 };
