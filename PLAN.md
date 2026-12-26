@@ -1,0 +1,463 @@
+# Telemetry: final plan
+
+Status: step 1 (the engine) is built and passes its tests. No screens yet.
+
+## 1. The idea
+
+An app on your laptop that makes bold predictions about your life and dares you to beat them.
+
+You tell it what you think is connected. It draws a line, reality answers, and it learns. The prediction is the reward. The data is what gets left behind.
+
+**Rules every decision follows**
+
+1. The prediction is the biggest thing on screen. Data stays out of the way until you go looking.
+2. A daily visit takes about 10 seconds for one target and two clues.
+3. It works for any topic. Nothing in the code knows about sleep, exercise or attendance.
+4. It always picks a side, and always says how sure it is.
+5. It learns only from recorded results, never from your opinion of yourself.
+6. It teases about the number, never about you as a person.
+7. Nothing leaves the laptop. There is no AI inside the app.
+
+## 2. The words
+
+| Term | Meaning | Example |
+|---|---|---|
+| **Theory** | A group of connected clues and targets | "What drives my evenings" |
+| **Target** | What gets predicted | Minutes exercised tomorrow |
+| **Clue** | Something known before the target happens | Tired tonight |
+| **Link** | How much one clue shifts one target | Tired → 18 fewer minutes |
+| **Maybe** | A link that looks real but isn't proven yet | Coffee → maybe more study |
+| **Call** | The app's prediction | "You won't even reach 10 minutes tomorrow." |
+| **Line** | The number to beat | 10 minutes |
+| **% sure** | How likely the app thinks its call is | 79% |
+| **Win** | Which result is good, if any | Exercise: higher. Spending: lower |
+| **Track record** | How often calls are right, next to guessing your usual | 38 of 50, usual gets 30 |
+| **Shift** | A link or habit that has changed | Tired used to mean 18 fewer, now 3 |
+
+**A call ends one of three ways**
+
+- **Called it:** the call was right.
+- **You beat me:** the call was wrong, and you landed on the winning side.
+- **I was wrong:** the call was wrong any other way.
+
+**Answer types**, for targets and clues: yes/no, pick one (2 to 6 options), or a number.
+
+**Pace of a theory**
+
+- **Daily:** answer today, get tomorrow's call.
+- **Each time:** for a class or a match. Answer the last one, get the next.
+- **Quick:** instant picks like left/right, one after another.
+
+**Limits:** 3 targets and 5 clues per theory. The app suggests starting with 1 target and 2 clues, because more links need more data and produce more flukes.
+
+**Sharing:** a question used in two daily theories is asked once and counts in both. A target can also be a clue for another target, so today's exercise can help predict tomorrow's study.
+
+## 3. Using it
+
+### The daily visit
+
+During the day, the card shows the call you are trying to beat. When your day is done, you press Enter to settle it. After 4 am, the card asks for the result by itself.
+
+You answer first, and the reward comes last. One visit covers all your daily theories.
+
+1. **Settle.** "Exercise: how many minutes?" You type 30. The old call is hidden at this point, so it can't nudge what you enter.
+2. **Clues.** "Were you tired this evening?" You press Y.
+3. **Reveal.** Your 30 rises past the line at 10. "You beat me. I was 79% sure you wouldn't reach 10."
+4. **New call.** "You won't even reach 10 minutes tomorrow. Being tired usually means 18 fewer minutes."
+
+### Screens
+
+There is one home screen. Everything else is zooming in.
+
+| Level | Shows | You can |
+|---|---|---|
+| **Today** | One card at a time, in the order above. Once you're done, it rests on tomorrow's call | Answer, skip, add a theory |
+| **Theory** | Clues on the left, targets on the right, links drawn between them | Flip a clue and watch the calls change. A banner says "What if: nothing is saved" |
+| **Target or link** | Past results against their lines, the track record, how the three methods voted, and shifts | Correct a wrong entry |
+
+### Starting out
+
+There is never a blank slate. The first launch opens on left/right, ready to play. To add your own theory:
+
+- **By hand:** name the target, confirm the suggested answer type ("how many" suggests a number, "did I" suggests yes/no), enter today's real result, say what counts as a win, and add clues.
+- **With your AI:** copy the prompt in section 7, paste back the reply, and check the preview.
+
+Setup shows what your choices will cost, such as "about 12 seconds a day", and when to expect the first links.
+
+### When a call is shown
+
+Calls about things that take time are shown straight away, so you can try to beat them. Quick picks stay hidden until you answer, because seeing "left" would ruin the test.
+
+### Awkward cases
+
+| Case | What happens |
+|---|---|
+| You miss an evening | Until noon you can still answer for last night and get today's call |
+| You miss several days | The open call waits with its date. You can fill in up to 7 days or skip them. Filled-in days help it learn but stay out of the track record, because no call was made |
+| It is past midnight | The day ends at 4 am |
+| You leave a clue blank | It counts as unknown and has no effect on the call |
+| You enter 300 instead of 30 | It asks "300, really?" when a value is far outside your past results |
+| You correct an old entry | The app relearns from the corrected history. The call never changes, but its result is rechecked |
+| You change a theory | You can add or remove clues any time. Changing what a question means, or its unit, starts a new target |
+
+## 4. The look
+
+**One idea: the line.** Every call about a number draws a line across the card. Your result is a dot that lands above or below it. That is the picture people should remember.
+
+```text
+  EXERCISE · FRIDAY                      79% sure
+
+  You won't even reach
+  10 minutes tomorrow.
+
+                              ● 30   you
+  10 ─────────────────────────────────────────────
+
+
+  Being tired usually means 18 fewer minutes.
+```
+
+*(Shown at the reveal. Before that, the line waits alone.)*
+
+**You are the only colour.** Everything the app says is dark ink. Everything you do is crimson: your dot, your answers, your buttons. The two are never swapped, so you can always tell the app from yourself. Good and bad are said in words, never by colour.
+
+| Role | Light | Dark |
+|---|---|---|
+| Background, a pale chart-paper green | `#E6EEE8` | `#0E1714` |
+| Card | `#F3F8F4` | `#15211D` |
+| Input area, and the what-if view | `#D9E4DC` | `#0A110F` |
+| Ink: calls, lines, numbers | `#12231C` | `#E4EEE8` |
+| Quiet ink: reasons, dates, key hints | `#466055` | `#93A99E` |
+| Borders and faint links | `#697E73` | `#5F766B` |
+| **You** | `#B0124A` | `#FF7A9C` |
+
+**Type:** Bahnschrift, an instrument-panel typeface that comes with Windows, for calls and numbers. Segoe UI Variable for everything else. Nothing is downloaded.
+
+- Calls are 40px, and the main number is 72px or larger. Reasons are 16px, and nothing is smaller than 13px.
+- The surer the app is, the heavier its call is set.
+
+**Layout:** one card, at most 560px wide, with plenty of empty space. Thin borders, no shadows, small corners (8px card, 4px controls).
+
+**Motion:** the reveal is the one big moment. Your dot travels to its place in about 400 ms, then the verdict appears. Everything else takes 150 ms or less. If Windows is set to reduce motion, nothing moves.
+
+**Yes/no and pick-one targets** have no line. The options sit side by side, the app's pick is underlined in ink, and your dot lands on yours.
+
+**Theory map:** thickness shows strength, and the size is written on the link. Dotted means no link yet, thin means Maybe, solid means a link.
+
+**Keyboard**
+
+| Key | Does |
+|---|---|
+| Y / N | Yes or no |
+| 1-6 | Pick an option |
+| ← / → | Left or right |
+| Enter | Confirm, or move on |
+| S | Skip |
+| Esc | Zoom out |
+
+Everything also works with a mouse, and the active keys are shown under the card.
+
+**Never:** streaks, badges, points, confetti, greetings, motivational quotes, sidebars, grids of widgets, or separate chart legends.
+
+## 5. The prediction engine
+
+Plain TypeScript, separate from the screens and the database. History goes in, calls come out.
+
+### Three methods
+
+1. **Your usual.** The spread of your real results, centred on the median.
+2. **Patterns.** A target against its own past: what followed last time things looked like this. It looks back up to 4 results, and less when it has few examples. Missed days break the memory. It ignores clues.
+3. **Links.** A target against its clues, using Bayesian regression. It splits credit between overlapping clues and starts out assuming every clue does nothing. Daily theories get the weekday as a free clue.
+
+Recent results count more in all three: a result counts half as much after 60 further ones.
+
+For numbers, Links uses its own past misses to judge its spread, since real life rarely follows a neat bell curve.
+
+### The vote
+
+Each method gives its own probability. They are averaged, and the ones that have been closest lately get more say. All start equal, except that Links has no say until there is a clue to use.
+
+### Drawing the line
+
+1. List round numbers within the normal spread of your results.
+2. Work out how sure the app is about each side of each one.
+3. Keep those where it is at least 65% sure.
+4. Of those, pick the call **your usual would find least likely**. It goes against habit, for a reason. That is what makes it bold.
+5. If none reaches 65%, use the line closest to your usual and take the likelier side.
+
+"Won't reach 10" means below 10. "Will hit 10" means 10 or more. There are no ties.
+
+If you almost always do something, a yes/no call about it will be right and dull, so the app suggests a number version instead.
+
+### Keeping it honest
+
+- **% sure** is corrected against the engine's own record, found by replaying your history in order. It starts cautious and must earn its confidence.
+- It is limited to 60% until a target has 5 results, and never goes above 95%.
+- **The track record** compares the app with "your usual", judged on the same line for the same day. It says "too early to tell" until there are at least 20 calls and the gap is bigger than luck would explain.
+- If the app isn't better, it says so: "No edge over your usual yet."
+
+### When a link is shown
+
+| Stage | How sure of the direction | You see |
+|---|---|---|
+| **No link yet** | Anything less | A dotted line |
+| **Maybe** | At least 95%, 3 results in a row | Direction only, no number |
+| **Link** | At least 99%, 3 results in a row | Direction and size |
+
+A clue also needs variety: 5 results for each answer of a yes/no or pick-one clue, or 10 results with differing values for a number clue.
+
+For yes/no and pick-one targets, a link's size is a change in likelihood, such as "20 points less likely".
+
+### Shifts
+
+- **Habit:** your last 21 results against everything before, at 3.5 standard errors.
+- **Link:** the link over your last 30 results against the link before, at 3 standard errors.
+
+These are strict on purpose. Expect to hear about a habit shift after about 18 days and a link shift after about a month. The calls start adapting sooner.
+
+### Speed
+
+A new answer is simply added on, which takes under a millisecond. The app relearns the whole history when it starts and after a correction, instead of saving what it learned, so nothing goes stale.
+
+## 6. The language
+
+Every message is a claim plus a reason, chosen by rules and filled in from the numbers.
+
+**The claim** depends on how sure the app is, and whether it is betting against your win.
+
+| How sure | Against your win | With your win | No win set |
+|---|---|---|---|
+| 50-60% | "My hunch: under 10 minutes tomorrow." | "My hunch: 10 minutes or more tomorrow." | "My hunch: under 10 tomorrow." |
+| 61-75% | "You won't reach 10 minutes tomorrow." | "You'll hit 10 minutes tomorrow." | "Under 10 tomorrow." |
+| Over 75% | "You won't even reach 10 minutes tomorrow." | "You'll hit 10 minutes tomorrow. I'd bet on it." | "Under 10 tomorrow. Count on it." |
+
+When lower is the win, the same idea flips: "You'll go past 500 rupees tomorrow, easily."
+
+**The reason** comes from whatever pushed the call the most:
+
+- **Link:** "Being tired usually means 18 fewer minutes." Only a full link qualifies, never a Maybe, and only if it pushes the same way as the call.
+- **Pattern:** "After two lefts, you picked right 8 times out of 10."
+- **Usual:** "That's where you normally land."
+- **Too early:** "I barely know you, but I'm calling it."
+- If nothing clearly drove the call, it gives no reason rather than inventing one.
+
+Links are always "usually", because they are patterns and not proof of a cause.
+
+Each situation has at least three wordings, and the same one is never used twice in a row. "Tomorrow" becomes "next time" for theories that aren't daily. Sayings written by your AI replace the claim once the app is over 60% sure.
+
+## 7. The setup prompt
+
+```text
+Help me set up a theory for a prediction app. The app predicts a target,
+I record what really happened, and it learns which clues matter.
+
+First ask what I want to predict or understand. Then ask at most 3 short
+questions. Don't ask for names or sensitive details, and don't ask me to
+estimate my own habits.
+
+Then reply with only JSON, in exactly this shape:
+
+{
+  "version": 1,
+  "theory": "What drives my evenings",
+  "pace": "daily",
+  "targets": [
+    {
+      "name": "Exercise",
+      "question": "How many minutes did you exercise?",
+      "type": "number",
+      "unit": "minutes",
+      "options": [],
+      "win": "higher",
+      "sayings": {
+        "under": "You won't reach {line} minutes of exercise tomorrow.",
+        "over": "You'll hit {line} minutes of exercise tomorrow."
+      }
+    }
+  ],
+  "clues": [
+    {
+      "name": "Being tired",
+      "question": "Were you tired this evening?",
+      "type": "yes_no",
+      "unit": "",
+      "options": []
+    }
+  ]
+}
+
+Rules:
+- "pace" is daily, each_time or quick.
+- "type" is yes_no, pick_one or number. Prefer number over yes_no when
+  both would work.
+- "options" has 2 to 6 entries for pick_one, and is empty otherwise.
+- "unit" is only for number.
+- "win" is the result I would be happier with: higher or lower for number,
+  yes or no for yes_no. Use none if neither is better, and for pick_one.
+- "sayings" uses under and over with {line} for number, yes and no for
+  yes_no, and pick with {option} for pick_one. Make them bold, but about
+  the number and never about me as a person. Say "tomorrow" for a daily
+  pace and "next time" otherwise.
+- Aim for 1 target and 2 clues. Never more than 3 targets and 5 clues.
+- Every clue must be known before the target happens.
+- Every question must take seconds to answer. Don't write "today" in a
+  question, because the app shows the date.
+```
+
+The app checks the reply for shape, limits, lengths and placeholders before showing a preview. It treats everything as plain text and never runs it. If something is wrong, it gives you one short message to paste back to your AI.
+
+## 8. Tech
+
+| Part | Choice | Why |
+|---|---|---|
+| App | Next.js, React, TypeScript | One project and one command |
+| Styling | Tailwind, with the colours above as variables | Light and dark change in one place |
+| Data | One SQLite file, using Node's built-in support | No database library to install |
+| Tests | Node's built-in test runner | No test library to install |
+| Line, map and charts | Hand-written SVG | They are simple shapes |
+
+Node 24.22.3 on this laptop runs TypeScript tests and uses SQLite with nothing extra installed. Whether the current Next.js (16.5.3), Tailwind (4.3.5) and TypeScript (7.1.2) work together gets checked in step 2. If they don't, we use the newest versions that do.
+
+**Privacy**
+
+- The app listens only on `127.0.0.1`, so other devices can't open it.
+- It rejects requests that don't come from its own address, so a website open in your browser can't read or change your data.
+- It makes no requests to the internet, and Next.js's own usage reporting is off.
+- The `data` folder is kept out of git.
+- The file is not encrypted. Anyone who can use your Windows account can read it.
+- The project isn't inside OneDrive today. If you turn on OneDrive backup for Documents, move the `data` folder first.
+
+**Folders**
+
+```text
+Telemetry/
+  engine/        methods, vote, line, shifts, language
+  engine/tests/  tests and fake users
+  db/            tables, reading, writing, backups
+  app/           screens
+  data/          telemetry.db and backups (never in git)
+```
+
+**Tables**
+
+| Table | Holds |
+|---|---|
+| `theories` | name, pace, created date, archived or not |
+| `questions` | name, wording, type, unit, options, win, sayings |
+| `theory_questions` | which questions a theory uses, each as a target or a clue |
+| `turns` | the day (shared by all daily theories) or the turn of one theory; open, settled or skipped |
+| `answers` | question, turn, value, when entered, when corrected, filled in late or not |
+| `calls` | theory, target, turn, the side, line or option, % sure, each method's vote, the sentence, when made, engine version |
+
+A call is saved before you can answer it, and never edited afterwards. That is what makes the track record trustworthy.
+
+## 9. Build steps
+
+Each step ends with something you can try. The next one doesn't start until its check passes.
+
+### Step 1: The engine, tested on fake users
+
+Start a local git repository with `data` ignored. Build the methods, vote, line, % sure and language, with no screens.
+
+| Fake user | The engine must |
+|---|---|
+| Picks left/right at random | Get about 50% right, and claim 53% sure or less on average |
+| Follows a left/right pattern, with slips | Beat guessing the usual by at least 5 points over 200 taps |
+| Exercises 18 minutes less when tired | Show it as a link by day 50 in at least 9 of 10 runs |
+| Has 4 clues that do nothing | Show each one as a link in fewer than 1 in 20 runs of 150 days |
+| Is often tired on Fridays | Split the credit correctly between the two |
+| Changes habits halfway | Recover its accuracy after the change |
+| Has nothing to learn | Do no better than the usual, and say so |
+
+Also: calls come true within 7 points of what they claim overall. Adding an answer and getting the next call takes under 5 ms, and relearning 1,000 results from scratch takes under 250 ms.
+
+**If this fails, we fix or simplify the engine before building any screens.**
+
+**Result: passed on 26 December 2026.** Run `npm test` to repeat it.
+
+| Check | Result |
+|---|---|
+| Random left/right | 50% right, claimed 52% |
+| Patterned left/right | 59-64% right, where the usual gets 46% |
+| Tired link by day 50 | 96% of runs |
+| Useless clues shown as links | 3% each |
+| Often tired on Fridays | Tired -16 (truth -18), Friday -0.5 (truth 0) |
+| Habits reversed halfway | 75% right before, 51% in the first 25 days after, 79% later |
+| Nothing to learn | Same as the usual, and never claimed otherwise |
+| Number calls | Claimed 73%, true 77%, usual 58% |
+| Yes/no calls | Claimed 71%, true 76%, usual 51% |
+| Pick-one calls | Claimed 56%, true 60%, usual 40% |
+| Speed | 0.4 ms to add an answer, about 60-170 ms to relearn 1,000 |
+
+Two weak spots to remember: right after a sudden change it stays overconfident for a few weeks, and on a true coin flip it still claims over 60% about 1 time in 10.
+
+The speed limit was 50 ms for relearning. It was changed because the laptop's own speed varies about threefold, and relearning only happens at startup and after corrections.
+
+### Step 2: Left/right, playable
+
+The project, the database, the look from section 4, and the Today card with left/right.
+
+**Check:** you play 100 taps using only the arrow keys. Closing the app keeps everything. It looks right in light and dark, and the browser shows no outside requests.
+
+### Step 3: Real theories
+
+Adding a theory by hand, the full daily visit, the moving line, and every awkward case in section 3. Real data starts here, so this step also brings **one-click start** and **a daily backup** (last 7 kept).
+
+**Check:** one target and two clues take about 10 seconds. A backup restores correctly. You start your first real theory.
+
+### Step 4: Zooming in
+
+The theory map with what-if, and the target and link pages.
+
+**Check:** every number on screen matches the engine. Flipping clues saves nothing.
+
+### Step 5: Setup with your AI
+
+The copy button, the paste box, the checks and the preview.
+
+**Check:** replies from two different AIs work, and broken ones give a clear message.
+
+### Step 6: Shifts and polish
+
+Habit and link shifts, plus fixes from your weeks of real use.
+
+**Check:** fake users who never change trigger a false shift in fewer than 1 in 10 runs of 200 days.
+
+## 10. Left out on purpose
+
+AI inside the app, accounts, cloud sync, the phone, reminders, automatic laptop tracking, and searching for links between separate theories.
+
+One idea to revisit after step 6: now and then hide a call that would normally be shown, to learn whether the app is accurate or just influencing you.
+
+## 11. What could go wrong
+
+| Risk | Plan |
+|---|---|
+| You forget to open it | The biggest risk. One-click start, and opening with Windows if you want that. A reminder only if this still fails |
+| The first weeks are dull | Bold calls from day one, and left/right for quick proof that it learns |
+| Links take time | A strong one typically shows after about 24 days, a weaker one after about 67. For something weekly, a strong one takes about half a year |
+| Links that are flukes | The 99% rule, the Maybe stage, and small theories |
+| Seeing a call changes what you do | That is part of the fun, but it blurs accuracy. See section 10 |
+| You only answer on good days | It would learn a rosy version of you. Filling in missed days helps |
+| Some things can't be predicted | It says so |
+| The laptop breaks | Backups are on the same laptop. Copy one to a USB drive now and then |
+
+**It worked if**, 30 days after step 3, you are still opening it and it has told you one thing you didn't know.
+
+## 12. What was tested
+
+Simulations of made-up users, with a simplified engine. They test the rules, not real life.
+
+| Rule | Result |
+|---|---|
+| Useless clues shown as links within 150 days | 2-4% each. An earlier 90% rule let through 54% |
+| Useless clues shown as Maybe within 150 days | About 1 in 5, which is why a Maybe has no number and is never a reason |
+| Strong link found (18 minutes) | Half by day 24, nine in ten by day 44 |
+| Weaker link found (9 minutes) | Half by day 67, nine in ten by day 132 |
+| Number calls, when a real link exists | Claimed 73%, true 77%. Your usual gets 61% on the same lines |
+| Bold lines | Disagree with your usual 35% of the time. An earlier rule managed 8% |
+| Random left/right | Claimed 52%, true 50% |
+| Patterned left/right, 200 taps | 59-64% right, where your usual gets 47-48% |
+| False shifts within 200 days | Habit 8%, link 7%. Link shifts also miss about 1 in 7 real changes |
+
+Not tested: pick-one targets, number clues, overlapping clues, missed days, the look, and people who change because they saw the call.

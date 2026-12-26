@@ -1,0 +1,167 @@
+import { cameTrue, optionName } from './engine.ts';
+import { WEEKDAY } from './clues.ts';
+import type { Call, Claim, Pace, Question, Reason, Value } from './types.ts';
+
+export type Verdict = 'called_it' | 'you_beat_me' | 'i_was_wrong';
+
+/** You only beat it when the call was wrong and you landed on the winning side. */
+export function verdict(claim: Claim, result: Value, target: Question): Verdict {
+  if (cameTrue(claim, result)) return 'called_it';
+  const win = target.win ?? 'none';
+  const won =
+    (claim.kind === 'number' && ((win === 'higher' && claim.side === 'under') || (win === 'lower' && claim.side === 'over'))) ||
+    (claim.kind === 'option' && target.type === 'yes_no' && ((win === 'yes' && result === 1) || (win === 'no' && result === 0)));
+  return won ? 'you_beat_me' : 'i_was_wrong';
+}
+
+type Band = 'hunch' | 'call' | 'firm';
+type Stance = 'against' | 'with' | 'neutral';
+
+const band = (sure: number): Band => (sure > 0.75 ? 'firm' : sure > 0.6 ? 'call' : 'hunch');
+
+function stance(claim: Claim, target: Question): Stance {
+  const win = target.win ?? 'none';
+  if (win === 'none' || target.type === 'pick_one') return 'neutral';
+  if (claim.kind === 'number') return (win === 'higher') === (claim.side === 'over') ? 'with' : 'against';
+  return (win === 'yes') === (claim.option === 1) ? 'with' : 'against';
+}
+
+const HUNCH = ['My hunch: {c} {when}.', "I'm leaning towards {c} {when}.", 'Just a hunch: {c} {when}.'];
+
+/** {n} is the line with its unit, {c} a short form of the claim, {when} is "tomorrow" or "next time". */
+const NUMBER_WORDS: Record<'under' | 'over', Record<'call' | 'firm', Record<Stance, string[]>>> = {
+  under: {
+    call: {
+      against: ["You won't reach {n} {when}.", "{n}? Not {when}.", "You'll fall short of {n} {when}."],
+      with: ["You'll stay under {n} {when}.", "You'll keep it below {n} {when}.", 'Under {n} {when}. You can do it.'],
+      neutral: ['Under {n} {when}.', 'Below {n} {when}.', "It'll stay under {n} {when}."],
+    },
+    firm: {
+      against: ["You won't even reach {n} {when}.", "No chance of {n} {when}.", "{n} {when}? I don't see it."],
+      with: ["You'll stay under {n} {when}. I'd bet on it.", 'Under {n} {when}, easily.', "You'll keep it below {n} {when}. No doubt."],
+      neutral: ['Under {n} {when}. Count on it.', 'Below {n} {when}, for sure.', "It won't reach {n} {when}."],
+    },
+  },
+  over: {
+    call: {
+      against: ["You'll hit {n} {when}.", "You won't stay under {n} {when}.", "{n} or more {when}. Prove me wrong."],
+      with: ["You'll hit {n} {when}.", "You'll make it to {n} {when}.", '{n} or more {when}.'],
+      neutral: ['{n} or more {when}.', "It'll hit {n} {when}.", 'At least {n} {when}.'],
+    },
+    firm: {
+      against: ["You'll hit {n} {when}, easily.", "No chance you stay under {n} {when}.", "You'll reach {n} {when} without trying."],
+      with: ["You'll hit {n} {when}. I'd bet on it.", '{n} or more {when}, easily.', "You'll make {n} {when}. No doubt."],
+      neutral: ['{n} or more {when}. Count on it.', 'At least {n} {when}, for sure.', "It'll hit {n} {when}, easily."],
+    },
+  },
+};
+
+const OPTION_WORDS: Record<'call' | 'firm', string[]> = {
+  call: ["It'll be {o} {when}.", "I'm calling {o} {when}.", '{o} {when}.'],
+  firm: ["It'll be {o} {when}. Count on it.", '{o} {when}, for sure.', "{o} {when}. I'd bet on it."],
+};
+
+export const formatNumber = (x: number): string => String(Number(x.toFixed(Math.abs(x) >= 100 ? 0 : Math.abs(x) >= 10 ? 1 : 2)));
+
+function withUnit(x: number, unit: string | undefined, rounded = false): string {
+  const shown = rounded ? String(Math.abs(x) >= 3 ? Math.round(x) : Number(x.toFixed(1))) : formatNumber(x);
+  if (!unit) return shown;
+  return `${shown} ${shown === '1' && unit.endsWith('s') ? unit.slice(0, -1) : unit}`;
+}
+
+const upperFirst = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+const fill = (text: string, parts: Record<string, string>): string => text.replace(/\{(\w+)\}/g, (all, key: string) => parts[key] ?? all);
+
+function saying(claim: Claim, target: Question): string | undefined {
+  const s = target.sayings;
+  if (!s) return undefined;
+  if (claim.kind === 'number') return s[claim.side];
+  return target.type === 'yes_no' ? (claim.option === 1 ? s.yes : s.no) : s.pick;
+}
+
+export type Sentence = { text: string; /** Remember this and pass it back, so wording never repeats twice in a row. */ wording: string };
+
+export function claimSentence(call: Call, target: Question, pace: Pace, turn: number, lastWording?: string): Sentence {
+  const { claim, sure } = call;
+  const when = pace === 'daily' ? 'tomorrow' : 'next time';
+  const b = band(sure);
+  const parts: Record<string, string> = { when };
+  let words: string[];
+  if (claim.kind === 'number') {
+    parts.n = withUnit(claim.line, target.unit);
+    parts.line = formatNumber(claim.line);
+    parts.c = claim.side === 'under' ? `under ${parts.n}` : `${parts.n} or more`;
+    words = b === 'hunch' ? HUNCH : NUMBER_WORDS[claim.side][b][stance(claim, target)];
+  } else {
+    const name = optionName(target, claim.option);
+    parts.option = name;
+    parts.o = target.type === 'yes_no' ? `a ${name}` : name;
+    parts.c = parts.o;
+    words = b === 'hunch' ? HUNCH : OPTION_WORDS[b];
+  }
+  const own = b === 'hunch' ? undefined : saying(claim, target);
+  if (own) return { text: fill(own, parts), wording: 'own' };
+  let i = turn % words.length;
+  if (words[i] === lastWording) i = (i + 1) % words.length;
+  return { text: upperFirst(fill(words[i], parts)), wording: words[i] };
+}
+
+const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+
+/** "18 fewer minutes", or "20 points less likely" when the target isn't a number. */
+export function effectWords(effect: number, target: Question, outcome?: number): string {
+  if (target.type !== 'number') {
+    const points = Math.round(Math.abs(effect) * 100);
+    const what = target.type === 'yes_no' ? 'a yes' : optionName(target, outcome ?? 1);
+    return `${what} is ${points} points ${effect < 0 ? 'less' : 'more'} likely`;
+  }
+  const size = withUnit(Math.abs(effect), target.unit, true);
+  const word = effect < 0 ? 'fewer' : 'more';
+  return target.unit ? size.replace(' ', ` ${word} `) : `${size} ${effect < 0 ? 'less' : 'more'}`;
+}
+
+export function reasonSentence(reason: Reason, target: Question, clues: Question[], claim: Claim): string {
+  switch (reason.kind) {
+    case 'early':
+      return "I barely know you, but I'm calling it.";
+    case 'usual':
+      return "That's where you normally land.";
+    case 'none':
+      return '';
+    case 'pattern': {
+      const share = `${reason.hits} times out of ${reason.total}`;
+      if (claim.kind === 'number') {
+        const run = reason.previous.map((p) => (p === 'low' ? 'a low one' : 'a high one')).join(', then ');
+        const side = claim.side === 'under' ? 'stayed under' : 'reached';
+        return `After ${run}, you ${side} ${withUnit(claim.line, target.unit)} ${share}.`;
+      }
+      return `After ${reason.previous.join(', ')}, it was ${optionName(target, claim.option)} ${share}.`;
+    }
+    case 'link': {
+      const { link, value } = reason;
+      const words = effectWords(link.effect, target, link.outcome);
+      const number = target.type === 'number';
+      if (link.clue === WEEKDAY) return number ? `${DAYS[value]} usually mean ${words}.` : `On ${DAYS[value]}, ${words}.`;
+      const clue = clues.find((c) => c.id === link.clue);
+      const name = clue?.name ?? link.clue;
+      if (clue?.type === 'number') return number ? `Each extra ${clue.unit ?? 'point'} of ${name.toLowerCase()} usually means ${words}.` : `With more ${name.toLowerCase()}, ${words}.`;
+      if (clue?.type === 'pick_one') return number ? `${name}: ${optionName(clue, value)} usually means ${words}.` : `${name}: with ${optionName(clue, value)}, ${words}.`;
+      const sentence = number ? `${name} usually means ${words}` : `${name}: with a yes, ${words}`;
+      return value === 1 ? `${sentence}.` : `${sentence}, and this time it's a no.`;
+    }
+  }
+}
+
+export function revealSentence(call: Call, result: Value, target: Question): string {
+  const { claim } = call;
+  const sure = `${Math.round(call.sure * 100)}%`;
+  const v = verdict(claim, result, target);
+  if (v === 'called_it') return `Called it. I was ${sure} sure.`;
+  const opening = v === 'you_beat_me' ? 'You beat me.' : 'I was wrong.';
+  if (claim.kind === 'number') {
+    const n = withUnit(claim.line, target.unit);
+    return `${opening} I was ${sure} sure ${claim.side === 'under' ? `you wouldn't reach ${n}` : `you'd hit ${n}`}.`;
+  }
+  const name = optionName(target, claim.option);
+  return `${opening} I was ${sure} sure it would be ${target.type === 'yes_no' ? `a ${name}` : name}.`;
+}
