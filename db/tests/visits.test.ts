@@ -46,7 +46,7 @@ test('a first evening: answers, then a call for tomorrow', () => {
   assert.equal(reveals[0].sentence, 'Noted. 30 minutes, and there was no call to beat.');
   assert.deepEqual([state.mode, state.about, state.visit, state.calls.length], ['done', 'Tuesday 2 March', null, 1]);
   assert.match(state.calls[0].sentence, /tomorrow/);
-  assert.equal(state.calls[0].reason, "I barely know you, but I'm calling it.");
+  assert.equal(state.calls[0].reason, "I'm going on one result so far (30 minutes).");
 });
 
 test('the next day it says "today", waits, and then judges the call', () => {

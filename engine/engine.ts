@@ -3,6 +3,7 @@ import { WEEKDAY, type Contrast } from './clues.ts';
 import { Calibration, PickCalibration, Voting } from './honesty.ts';
 import { clamp } from './math.ts';
 import { NumberTarget, roundLines, type NumberForecast } from './number.ts';
+import { ChangeWatch, MIN_SAMPLE, Ranges, RECENT, START } from './resilience.ts';
 import { BOLD, EARLY, EARLY_MAX_SURE, ENGINE_VERSION, MAX_SURE, MEMORY } from './settings.ts';
 import type { Call, Claim, Known, Link, Pace, PastCall, Question, Reason, Turn, Value, Vote } from './types.ts';
 
@@ -30,15 +31,36 @@ export class Engine {
   readonly past: PastCall[] = [];
   private number: NumberTarget | null = null;
   private category: CategoryTarget | null = null;
-  private voting = new Voting();
-  private calibration = new Calibration(1.1, 8);
+  private voting!: Voting;
+  private calibration!: Calibration;
   private pickCalibration: PickCalibration | null = null;
   private useLinks: boolean;
   private skipped = false;
+  private clues: Question[];
+  private pace: Pace;
+  private ranges: Ranges;
+  private watch!: ChangeWatch;
+  private recent: { known: Known; result: number; gap: boolean }[] = [];
+  private total = 0;
+  private changes = 0;
+
+  /** Diagnostic only. These internal resets are not user-facing shift claims. */
+  get restarts(): number { return this.changes; }
 
   constructor(target: Question, clues: Question[], pace: Pace) {
     this.target = target;
     this.useLinks = clues.length > 0 || pace === 'daily';
+    this.clues = clues;
+    this.pace = pace;
+    this.ranges = new Ranges(target, clues);
+    this.startModel();
+  }
+
+  private startModel(): void {
+    const { target, clues, pace } = this;
+    this.voting = new Voting();
+    this.calibration = new Calibration(1.1, 8);
+    this.watch = new ChangeWatch();
     if (target.type === 'number') {
       this.number = new NumberTarget(clues, pace);
     } else {
@@ -51,6 +73,10 @@ export class Engine {
   }
 
   get count(): number {
+    return this.total;
+  }
+
+  private get sampleSize(): number {
     return (this.number ?? this.category!).count;
   }
 
@@ -63,20 +89,54 @@ export class Engine {
     this.check(result);
     const gap = this.skipped || turn.gapBefore === true;
     this.skipped = false;
+    if (gap) this.watch = new ChangeWatch();
+    let restart = 0;
+    const input = this.ranges.known(turn);
     if (this.count) {
-      const draft = this.draft(turn, gap);
+      const draft = this.draft(input, gap);
       const hit = cameTrue(draft.call.claim, result);
       if (!turn.late) this.past.push({ call: draft.call, result, hit, usualHit: usualCameTrue(draft.call, result) });
       if (this.pickCalibration) this.pickCalibration.add(draft.raw[draft.pick], hit);
       else this.calibration.add(draft.raw, hit ? 0 : 1);
       this.judgeMethods(draft, result);
+      if (this.sampleSize >= (this.changes ? 10 : 24)) {
+        const f = draft.numbers;
+        restart = f ? this.watch.numeric(result, f.estimate, f.mean, f.scale)
+          : this.watch.option(result, draft.chances!.usual[result]);
+      }
     }
-    (this.number ?? this.category!).add(turn, result, gap);
+    this.total++;
+    this.recent.push({ known: { clues: { ...turn.clues }, weekday: turn.weekday }, result, gap });
+    if (this.recent.length > RECENT) this.recent.shift();
+    if (restart) {
+      // Relearn only after scoring the last call. Keep the public record intact.
+      this.changes++;
+      this.recent = this.recent.slice(-restart);
+      this.ranges = new Ranges(this.target, this.clues);
+      for (const item of this.recent) this.ranges.add(item.known, item.result);
+      this.rebuild();
+      return;
+    }
+    this.ranges.add(turn, result);
+    // A spike before we had a scale must not dominate all subsequent calls.
+    if ((this.sampleSize === MIN_SAMPLE - 1 || this.sampleSize === START - 1) && this.recent.some(r =>
+      this.ranges.value(r.result) !== r.result || this.ranges.known(r.known) !== r.known)) {
+      this.rebuild();
+      return;
+    }
+    (this.number ?? this.category!).add(input, this.ranges.value(result), gap);
+  }
+
+  private rebuild(): void {
+    this.startModel();
+    for (const r of this.recent) {
+      (this.number ?? this.category!).add(this.ranges.known(r.known), this.ranges.value(r.result), r.gap);
+    }
   }
 
   /** The next call, or null when there is no result to go on yet. */
   next(known: Known, gapBefore = false): Call | null {
-    return this.count ? this.draft(known, gapBefore || this.skipped).call : null;
+    return this.count ? this.draft(this.ranges.known(known), gapBefore || this.skipped).call : null;
   }
 
   links(): Link[] {
@@ -99,7 +159,7 @@ export class Engine {
         const truth = result < line ? 1 : 0;
         [b.usual, b.patterns, b.links].forEach((p, i) => (losses[i] += (p - truth) ** 2 / lines.length));
       }
-      this.voting.add(losses);
+      this.voting.addNumeric(losses);
     } else {
       const f = draft.chances!;
       this.voting.add([f.usual, f.patterns, f.links].map((ps) => ps.reduce((s, p, k) => s + (p - (k === result ? 1 : 0)) ** 2, 0) / 2));
@@ -111,26 +171,33 @@ export class Engine {
   }
 
   private limit(sure: number): number {
-    return Math.min(sure, this.count < EARLY ? EARLY_MAX_SURE : MAX_SURE);
+    return Math.min(sure, this.sampleSize < EARLY ? EARLY_MAX_SURE : MAX_SURE);
   }
 
   private draftNumber(target: NumberTarget, known: Known, gap: boolean): Draft {
     const row = target.encode(known);
     const f = target.forecast(row, gap);
-    const weights = this.voting.weights(this.useLinks);
+    const weights = this.voting.weights(this.useLinks && !this.watch.distrust(f.estimate, f.mean));
     const trust = this.calibration.trust;
-    const options = roundLines(f).flatMap((line) => {
+    // The opposite side has probability <= 50%, so it cannot be bold.
+    // Pick the best line in one pass, keeping the original tie order.
+    type Candidate = { line: number; side: 'under' | 'over'; raw: number; sure: number; votes: number[] };
+    let bold: Candidate | undefined;
+    let near: Candidate | undefined;
+    for (const line of roundLines(f)) {
       const b = f.below(line);
       const mixed = clamp(weights[0] * b.usual + weights[1] * b.patterns + weights[2] * b.links, 0.01, 0.99);
-      return (['under', 'over'] as const).map((side) => {
-        const at = (p: number): number => (side === 'under' ? p : 1 - p);
-        const raw = at(mixed);
-        return { line, side, raw, sure: this.limit(Calibration.apply([raw, 1 - raw], trust)[0]), votes: [at(b.usual), at(b.patterns), at(b.links)] };
-      });
-    });
-    const bold = options.filter((o) => o.sure >= BOLD).sort((a, b) => a.votes[0] - b.votes[0]);
-    const near = options.filter((o) => o.raw >= 0.5).sort((a, b) => Math.abs(a.line - f.median) - Math.abs(b.line - f.median) || b.raw - a.raw);
-    const best = bold[0] ?? near[0];
+      const under = mixed >= 0.5;
+      const raw = under ? mixed : 1 - mixed;
+      const yes = raw ** trust;
+      const sure = this.limit(yes / (yes + (1 - raw) ** trust));
+      const votes = under ? [b.usual, b.patterns, b.links] : [1-b.usual, 1-b.patterns, 1-b.links];
+      const candidate: Candidate = { line, side: under ? 'under' : 'over', raw, sure, votes };
+      if (sure >= BOLD && (!bold || votes[0] < bold.votes[0])) bold = candidate;
+      const distance = Math.abs(line - f.median);
+      if (!near || distance < Math.abs(near.line - f.median) || (distance === Math.abs(near.line - f.median) && raw > near.raw)) near = candidate;
+    }
+    const best = bold ?? near!;
     const claim: Claim = { kind: 'number', side: best.side, line: best.line };
     const pushes = target.pushes(row).map((p) => (best.side === 'under' ? -p : p));
     return {
@@ -147,7 +214,11 @@ export class Engine {
     const weights = this.voting.weights(this.useLinks);
     const raw = f.usual.map((_, k) => weights[0] * f.usual[k] + weights[1] * f.patterns[k] + weights[2] * f.links[k]);
     const option = raw.indexOf(Math.max(...raw));
-    const sure = this.limit(this.pickCalibration!.apply(raw[option]));
+    const calibrated = this.pickCalibration!.apply(raw[option]);
+    // Weak binary votes are often sampling noise. Taper their margin continuously
+    // down to zero at a tie, leaving decisive forecasts unchanged.
+    const margin = raw.length === 2 && this.sampleSize >= 15 ? clamp((Math.max(raw[option], calibrated) - 0.5) / 0.15, 0, 1) : 1;
+    const sure = this.limit(margin === 1 ? calibrated : 0.5 + margin * (calibrated - 0.5));
     const claim: Claim = { kind: 'option', option };
     const usualOption = f.usual.indexOf(Math.max(...f.usual));
     const call = this.finish(claim, sure, [f.usual[option], f.patterns[option], f.links[option]], weights, usualOption === option, known, target.pushes(row, option), () =>
@@ -174,7 +245,7 @@ export class Engine {
     const vote = (i: number): Vote => ({ p: chances[i], weight: weights[i] });
     return {
       claim,
-      sure,
+      sure: this.watch.uncertain ? Math.min(sure, EARLY_MAX_SURE) : sure,
       votes: { usual: vote(0), patterns: vote(1), links: vote(2) },
       usualAgrees,
       reason: this.reason(claim, chances, weights, usualAgrees, known, pushes, pattern),
@@ -184,7 +255,7 @@ export class Engine {
 
   /** Names whatever pushed the call most, or nothing when that isn't clear. */
   private reason(claim: Claim, chances: number[], weights: number[], usualAgrees: boolean, known: Known, pushes: number[], pattern: () => Reason | null): Reason {
-    if (this.count < EARLY) return { kind: 'early' };
+    if (this.sampleSize < EARLY) return { kind: 'early' };
     const patternPush = weights[1] * (chances[1] - chances[0]);
     const linkPush = weights[2] * (chances[2] - chances[0]);
     if (linkPush > 0.03 && linkPush >= patternPush) {
@@ -200,7 +271,7 @@ export class Engine {
 
   private strongestLink(claim: Claim, known: Known, pushes: number[]): Reason | null {
     const contrasts: Contrast[] = (this.number ?? this.category!).contrasts;
-    const links = this.links();
+    const links = this.number ? this.number.links(true) : this.category!.links();
     let best: Reason | null = null;
     let most = 0;
     contrasts.forEach((c, i) => {

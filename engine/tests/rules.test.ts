@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cameTrue, Engine, replay } from '../engine.ts';
-import { trackRecord } from '../honesty.ts';
+import { trackRecord, Voting } from '../honesty.ts';
 import { claimSentence, dareSentence, effectWords, reasonSentence, revealSentence, verdict } from '../language.ts';
 import { invert, normalCdf } from '../math.ts';
 import { matchDepths } from '../patterns.ts';
@@ -226,10 +226,25 @@ test('the dare names the result that beats the call, and who it is good for', ()
   const under: Claim = { kind: 'number', side: 'under', line: 10 };
   const over: Claim = { kind: 'number', side: 'over', line: 10 };
   assert.equal(dareSentence(under, minutes('higher')), '10 minutes or more beats me.');
-  assert.equal(dareSentence(under, minutes('lower')), '10 minutes or more proves me wrong.');
+  assert.equal(dareSentence(under, minutes('lower')), "I'm backing you on this one.");
   assert.equal(dareSentence(over, minutes('lower')), 'Under 10 minutes beats me.');
   const pass: Question = { id: 'pass', name: 'Pass', type: 'yes_no', win: 'yes' };
   assert.equal(dareSentence({ kind: 'option', option: 0 }, pass), 'A yes beats me.');
-  assert.equal(dareSentence({ kind: 'option', option: 1 }, pass), 'A no proves me wrong.');
+  assert.equal(dareSentence({ kind: 'option', option: 1 }, pass), "I'm backing you on this one.");
   assert.equal(dareSentence({ kind: 'option', option: 0 }, lunch), 'Anything else proves me wrong.');
+});
+
+test('a personal best is separate from beating the line, and weak wording avoids certainty', () => {
+  assert.match(revealSentence(call({kind:'number',side:'over',line:10}),9,exercise,[1,2,3]), /^I was wrong\. 9 minutes is your best/);
+  assert.match(revealSentence(under10,10,exercise,[20,8,5]), /^You beat me\. That was close/);
+  for (let i=-4;i<4;i++) assert.doesNotMatch(claimSentence(under10,exercise,'daily',i).text,/no chance|no doubt|for sure/i);
+});
+
+test('a sustained run of excess loss removes the old advantage of numeric links', () => {
+  const votes = new Voting();
+  for (let i = 0; i < 50; i++) votes.addNumeric([0.25, 0.25, 0.05]);
+  assert.ok(votes.weights(true)[2] > 0.9);
+  for (let i = 0; i < 10; i++) votes.addNumeric([0.25, 0.25, 0.5]);
+  const [usual, , links] = votes.weights(true);
+  assert.ok(links <= usual);
 });

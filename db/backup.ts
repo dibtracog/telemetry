@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -13,7 +14,8 @@ function check(path: string): void {
   try {
     const { integrity_check: result } = db.prepare('PRAGMA integrity_check').get() as { integrity_check: string };
     if (result !== 'ok') throw new Error(`${path} is damaged: ${result}`);
-    db.prepare('SELECT COUNT(*) FROM answers').get();
+    if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('This backup contains broken references.');
+    for (const table of ['answers','calls','turns','theories','questions','theory_questions']) db.prepare('SELECT 1 FROM ' + table + ' LIMIT 1').get();
   } finally {
     db.close();
   }
@@ -46,12 +48,22 @@ export const listDaily = (folder: string): string[] => (existsSync(folder) ? rea
 /** Puts a backup back. What was there is set aside, never deleted. The app must not be running. */
 export function restore(path: string, backup: string, stamp: string): string | null {
   check(backup);
+  // Finish and verify the copy before moving anything out of the way.
+  const staged = path + '.' + randomUUID() + '.part';
+  copyFileSync(backup, staged);
+  check(staged);
   let aside: string | null = null;
   if (existsSync(path)) {
     aside = join(backupFolder(path), `replaced-${stamp}.db`);
     mkdirSync(dirname(aside), { recursive: true });
+    if (existsSync(aside)) throw new Error('A previous restore is already saved under that name.');
     renameSync(path, aside);
   }
-  copyFileSync(backup, path);
+  try {
+    renameSync(staged, path);
+  } catch (e) {
+    if (aside && !existsSync(path)) renameSync(aside,path);
+    throw e;
+  }
   return aside;
 }

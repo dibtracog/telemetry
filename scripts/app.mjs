@@ -1,5 +1,6 @@
 // Runs the app on this laptop only: node scripts/app.mjs <dev|build|start|typegen> [--data folder] [--port number]
-import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { spawn, spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { buildIsCurrent, PORT, root, whoIsThere } from './shared.mjs';
 
@@ -15,7 +16,7 @@ const next = (...args) => spawnSync(process.execPath, [join(root, 'node_modules/
 if (mode === 'start') {
   // Building underneath a running app would break it, so look first.
   const there = await whoIsThere(port);
-  if (there === 'app') {
+  if (there === 'app' || there === 'starting') {
     console.log(`Telemetry is already running. Open http://127.0.0.1:${port}, or stop it with: npm run stop`);
     process.exit(0);
   }
@@ -23,9 +24,12 @@ if (mode === 'start') {
     console.error(`Another program is using port ${port}.`);
     process.exit(1);
   }
-  if (!buildIsCurrent()) {
-    const failed = next('build');
-    if (failed) process.exit(failed);
-  }
-}
-process.exit(mode === 'build' || mode === 'typegen' ? next(mode) : next(mode, '-H', '127.0.0.1', '-p', port));
+  Object.assign(process.env, env, { NODE_ENV: 'production' });
+  const { serve } = await import('./server.mjs');
+  await serve(Number(port), rest.includes('--desktop'), async () => {
+    if (buildIsCurrent()) return;
+    const child = spawn(process.execPath, [join(root, 'node_modules/next/dist/bin/next'), 'build'], { cwd: root, env, stdio: 'inherit', windowsHide: !process.stdout.isTTY });
+    const [status] = await once(child, 'exit');
+    if (status !== 0) throw Error('Could not prepare the updated build.');
+  });
+} else process.exit(mode === 'build' || mode === 'typegen' ? next(mode) : next(mode, '-H', '127.0.0.1', '-p', port));

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { cameTrue, type Engine, optionName, replay, usualCameTrue } from '../engine/engine.ts';
 import { trackRecord, type TrackRecord } from '../engine/honesty.ts';
-import { claimSentence, dareSentence, reasonSentence, revealSentence, shiftSentence, verdict, withUnit, type Verdict } from '../engine/language.ts';
+import { observation, claimSentence, dareSentence, reasonSentence, revealSentence, shiftSentence, verdict, withUnit, type Verdict } from '../engine/language.ts';
 import { allShifts } from '../engine/shifts.ts';
 import type { Answers, Claim, Question, Turn as EngineTurn, Value } from '../engine/types.ts';
 import { canStillCall, dayFrom, dayName, dayNumber, dayOf, weekdayOf } from './days.ts';
@@ -244,7 +244,10 @@ export function recordOf(db: DatabaseSync, theory: Theory, target: Question): Tr
   const rows = db
     .prepare('SELECT c.*, a.value FROM calls c JOIN answers a ON a.turn_id = c.turn_id AND a.question_id = c.question_id WHERE c.theory_id = ? AND c.question_id = ? ORDER BY c.id')
     .all(theory.id, Number(target.id)) as unknown as (CallRow & { value: number })[];
-  return trackRecord(rows.map((r) => ({ hit: cameTrue(toCall(r).claim, r.value), usualHit: usualCameTrue(toCall(r), r.value) })));
+  return trackRecord(rows.map(r => {
+    const call = toCall(r);
+    return { hit: cameTrue(call.claim, r.value), usualHit: usualCameTrue(call, r.value) };
+  }));
 }
 
 export const reasonFor = (theory: Theory, target: Question, call: SavedCall): string => reasonSentence(call.reason, target, [...theory.clues, ...theory.oldClues], call.claim);
@@ -256,6 +259,7 @@ export function spoken(sentence: string, theory: Theory, at: number, today: numb
 }
 
 export function showCall(db: DatabaseSync, theory: Theory, target: AskedQuestion, call: SavedCall, past: Map<number, Answers>): ShownCall {
+  const results = resultsOf(past, target.id).slice(-RECENT).map(r => r.value);
   return {
     theory: theory.id,
     target: Number(target.id),
@@ -265,10 +269,11 @@ export function showCall(db: DatabaseSync, theory: Theory, target: AskedQuestion
     claim: call.claim,
     sure: call.sure,
     sentence: call.sentence,
-    reason: reasonFor(theory, target, call),
+    reason: call.reason.kind === 'early' || (results.length <= 7 && call.reason.kind === 'none')
+      ? observation(target, results) : reasonFor(theory, target, call),
     dare: dareSentence(call.claim, target),
     record: recordOf(db, theory, target),
-    results: resultsOf(past, target.id).slice(-RECENT).map((r) => r.value),
+    results,
   };
 }
 
@@ -352,7 +357,8 @@ function revealsFor(db: DatabaseSync, theories: Theory[], turn: Turn, answered: 
       const result = past.get(turn.at)?.[target.id];
       if (typeof result !== 'number' || !answered.has(target.id)) continue;
       const call = calls.get(target.id);
-      const results = resultsOf(past, target.id).filter((r) => r.at < turn.at).slice(-RECENT).map((r) => r.value);
+      const previous = resultsOf(past, target.id).filter(r => r.at < turn.at).map(r => r.value);
+      const results = previous.slice(-RECENT);
       const about = { name: target.name, unit: target.unit, options: optionsOf(target), result, results };
       if (!call) {
         const shown = target.type === 'number' ? withUnit(result, target.unit) : optionName(target, result);
@@ -362,7 +368,7 @@ function revealsFor(db: DatabaseSync, theories: Theory[], turn: Turn, answered: 
       reveals.push({
         ...about,
         call: { claim: call.claim, sure: call.sure, verdict: verdict(call.claim, result, target), reason: reasonFor(theory, target, call), record: recordOf(db, theory, target) },
-        sentence: revealSentence(call, result, target),
+        sentence: revealSentence(call, result, target, previous),
       });
     }
   }

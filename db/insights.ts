@@ -2,12 +2,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import { WEEKDAY } from '../engine/clues.ts';
 import { cameTrue } from '../engine/engine.ts';
 import type { TrackRecord } from '../engine/honesty.ts';
-import { claimSentence, linkLabel, linkSentence, verdict, type Verdict } from '../engine/language.ts';
+import { observation, claimSentence, linkLabel, linkSentence, verdict, type Verdict } from '../engine/language.ts';
 import { sameDayLinks } from '../engine/sameday.ts';
 import type { Answers, Claim, Link, MethodName, Question, Value } from '../engine/types.ts';
 import { dayFrom, dayName, dayNumber, dayOf } from './days.ts';
 import { together } from './open.ts';
-import { isPossible, loadTheory, Refused, stoppedTheories, type AskedQuestion, type Theory } from './theories.ts';
+import { toCall, isPossible, loadTheory, Refused, stoppedTheories, type AskedQuestion, type Theory } from './theories.ts';
 import { asks, callsOn, cluesFor, describe, edges, history, known, learn, recordOf, resultsOf, shiftsOf, showCall, spoken, type Ask, type ShownCall } from './visits.ts';
 
 /** next: tonight's clues and tomorrow's result. same: things that go together on one day. entry: an entry's own clues. */
@@ -97,11 +97,13 @@ export function theoryMap(db: DatabaseSync, id: number, now = new Date()): Theor
 }
 
 /** What the calls would be with other clues. Only reads, and never saves. */
-export function whatIf(db: DatabaseSync, id: number, flipped: Record<string, unknown>, now = new Date()): ShownCall[] {
+export function whatIf(db: DatabaseSync, id: number, flipped: Record<string, unknown>, now = new Date()): (ShownCall & { baseline: { claim: Claim; sure: number; source: 'saved' | 'estimate' } })[] {
   const theory = loadTheory(db, id);
   const past = history(db, theory);
   const today = dayNumber(dayOf(now));
   const at = upcoming(db, theory, today);
+  const { open } = edges(db, theory.pace === 'daily' ? null : id);
+  const saved = open ? callsOn(db,theory,open) : undefined;
   for (const [clue, value] of Object.entries(flipped)) {
     const question = theory.clues.find((c) => c.id === clue);
     if (!question || (value !== null && !isPossible(question, value))) throw new Refused("That clue can't be set to that.");
@@ -113,7 +115,10 @@ export function whatIf(db: DatabaseSync, id: number, flipped: Record<string, unk
     const call = engine.next({ ...rest, clues: { ...clues, ...mine } }, last !== at - 1);
     if (!call) return [];
     const words = claimSentence(call, target, theory.pace, at);
-    return [showCall(db, theory, target, { ...call, sentence: spoken(words.text, theory, at, today), wording: words.wording }, past)];
+    const original = saved?.get(target.id);
+    const base = original ?? engine.next({ ...rest, clues }, last !== at - 1)!;
+    const shown = showCall(db, theory, target, { ...call, sentence: spoken(words.text, theory, at, today), wording: words.wording }, past);
+    return [{ ...shown, baseline: { claim: base.claim, sure: base.sure, source: original ? 'saved' as const : 'estimate' as const } }];
   });
 }
 
@@ -124,6 +129,13 @@ export type TargetPage = {
   record: TrackRecord;
   /** Oldest first. */
   entries: TargetEntry[];
+  summary: {
+    count: number;
+    stage: 'empty' | 'early' | 'tracking';
+    recent: string;
+    best?: number;
+    surprises: TargetEntry[];
+  };
   /** How the newest call was reached. p is each method's chance that the call comes true. */
   votes: { sentence: string; sure: number; methods: { name: MethodName; p: number; weight: number }[] } | null;
   found: { when: When; sentence: string }[];
@@ -140,9 +152,13 @@ export function targetPage(db: DatabaseSync, theory: Theory, questionId: number,
   const turns = new Map(
     (db.prepare('SELECT id, day, number FROM turns WHERE theory_id IS ?').all(daily ? null : theory.id) as { id: number; day: string | null; number: number | null }[]).map((r) => [r.day === null ? r.number! : dayNumber(r.day), r.id]),
   );
+  // Fetch this target's calls once instead of querying all targets for every entry.
+  type Row = Parameters<typeof toCall>[0] & { turn_id: number };
+  const saved = db.prepare('SELECT * FROM calls WHERE theory_id=? AND question_id=? ORDER BY id').all(theory.id, questionId) as unknown as Row[];
+  const byTurn = new Map(saved.map(row => [row.turn_id, toCall(row)]));
   const entries = resultsOf(past, target.id).map(({ at, value }): TargetEntry => {
     const turn = turns.get(at)!;
-    const call = callsOn(db, theory, { id: turn, at, status: 'settled' }).get(target.id);
+    const call = byTurn.get(turn);
     return { turn, title: title(at), value, call: call && { claim: call.claim, sure: call.sure, hit: cameTrue(call.claim, value), verdict: verdict(call.claim, value, target) } };
   });
   const today = dayNumber(dayOf(now));
@@ -154,6 +170,14 @@ export function targetPage(db: DatabaseSync, theory: Theory, questionId: number,
     question: asks(db, [theory], undefined).find((a) => a.id === questionId)!,
     record: recordOf(db, theory, target),
     entries,
+    summary: {
+      count: entries.length,
+      stage: !entries.length ? 'empty' : entries.length < 7 ? 'early' : 'tracking',
+      recent: observation(target,entries.slice(-7).map(e => e.value)),
+      best: entries.length && target.type === 'number' && (target.win === 'higher' || target.win === 'lower')
+        ? entries.map(e => e.value).reduce((a,b) => target.win === 'higher' ? Math.max(a,b) : Math.min(a,b)) : undefined,
+      surprises: entries.filter(e => e.call && !e.call.hit && e.call.sure >= 0.75).slice(-3).reverse(),
+    },
     votes: call ? { sentence: spoken(call.sentence, theory, about!, today), sure: call.sure, methods: (['usual', 'patterns', 'links'] as const).map((name) => ({ name, ...call.votes[name] })) } : null,
     found: linksOf(theory, target, past)
       .filter((l) => l.link.stage === 'link')

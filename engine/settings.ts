@@ -1,5 +1,5 @@
 /** Values marked "tested" come from the simulations in PLAN.md, section 12. */
-export const ENGINE_VERSION = 4;
+export const ENGINE_VERSION = 6;
 
 /** A result counts half as much after this many further ones (tested). */
 export const HALF_LIFE = 60;

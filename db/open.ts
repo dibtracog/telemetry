@@ -128,11 +128,11 @@ const shared = globalThis as { telemetryDb?: DatabaseSync; telemetryPath?: strin
 export const databasePath = (): string => join(process.env.TELEMETRY_DATA ?? join(process.cwd(), 'data'), 'telemetry.db');
 
 /** The app's own database. Tests and trial runs point TELEMETRY_DATA somewhere else. */
-export function appDatabase(): DatabaseSync {
+export function appDatabase(backup = true): DatabaseSync {
   if (!shared.telemetryDb) {
     shared.telemetryPath = databasePath();
     shared.telemetryDb = openDatabase(shared.telemetryPath);
   }
-  dailyBackup(shared.telemetryDb, shared.telemetryPath!, dayOf(new Date()));
+  if (backup) dailyBackup(shared.telemetryDb, shared.telemetryPath!, dayOf(new Date()));
   return shared.telemetryDb;
 }

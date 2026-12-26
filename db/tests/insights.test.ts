@@ -64,6 +64,7 @@ test('flipping clues changes the call and saves nothing', () => {
   const before = everything(db);
   const [yes] = whatIf(db, id, { [tired.id]: 1 }, now);
   const [no] = whatIf(db, id, { [tired.id]: 0 }, now);
+  assert.deepEqual(yes.baseline, { claim: shown.claim, sure: shown.sure, source: 'saved' });
   assert.notDeepEqual(yes.claim, no.claim);
   const real = theoryMap(db, id, now).clues[0].value === 1 ? yes : no;
   assert.deepEqual([real.claim, real.sure], [shown.claim, shown.sure]);
@@ -77,6 +78,9 @@ test('a target page has every result with its call, the votes and the record', (
   const loaded = loadTheory(db, id);
   const page = targetPage(db, loaded, Number(loaded.targets[0].id), at(40, 22))!;
   assert.equal(page.entries.length, 40);
+  assert.equal(page.summary.count, page.entries.length);
+  assert.ok(page.summary.recent.length);
+  assert.ok(page.summary.surprises.every(e => e.call && !e.call.hit && e.call.sure >= 0.75));
   assert.equal(page.entries[0].call, undefined);
   assert.equal(page.entries.filter((e) => e.call).length, page.record.calls);
   assert.equal(page.entries.filter((e) => e.call?.hit).length, page.record.hits);

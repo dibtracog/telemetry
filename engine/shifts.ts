@@ -1,4 +1,5 @@
 import { carryOver, separate, stretchOf } from './drift.ts';
+import { boundedHistory } from './resilience.ts';
 import type { Known, Question, Turn, Value } from './types.ts';
 
 /** Your last results against everything before, and how far apart they must be (tested). */
@@ -129,6 +130,6 @@ export function linkShifts(target: Question, clue: Question, turns: { known: Kno
 
 /** Everything that changed about one target, oldest first. */
 export function allShifts(target: Question, clues: Question[], turns: Turn[]): Shift[] {
-  const kept = turns.flatMap((t) => (typeof t.results[target.id] === 'number' ? [{ known: t, result: t.results[target.id]! }] : []));
+  const kept = boundedHistory(target, clues, turns);
   return [...habitShifts(target, kept.map((t) => t.result)), ...clues.flatMap((c) => linkShifts(target, c, kept, clues.length))].sort((a, b) => a.seen - b.seen);
 }

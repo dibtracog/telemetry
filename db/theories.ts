@@ -152,6 +152,7 @@ export function cleanQuestion(q: NewQuestion, role: 'target' | 'clue', pace: Pac
   if (!Object.hasOwn(WINS, q.type)) throw new Refused(`Choose how "${name}" is answered.`);
   const win = q.win ?? 'none';
   if (!WINS[q.type].includes(win)) throw new Refused(`That win doesn't fit "${name}".`);
+  if (q.unit != null && typeof q.unit !== 'string') throw new Refused('The unit must be text.');
   const unit = q.type === 'number' && q.unit?.trim() ? text(q.unit, 'The unit', 20) : '';
   let options: string[] = [];
   if (q.type === 'pick_one') {
@@ -193,11 +194,11 @@ export function linkQuestion(db: DatabaseSync, theory: number, question: number,
 }
 
 function clueId(db: DatabaseSync, clue: NewClue, pace: Pace, targets: number[], now: string): number {
-  if (clue && 'existing' in clue) {
+  if (clue && typeof clue === 'object' && 'existing' in clue) {
     if (pace !== 'daily' || !sharedQuestions(db).some((q) => Number(q.id) === clue.existing)) throw new Refused('That clue is no longer available.');
     return clue.existing;
   }
-  if (clue && 'target' in clue) {
+  if (clue && typeof clue === 'object' && 'target' in clue) {
     if (targets[clue.target] === undefined || targets.length < 2) throw new Refused('That clue is no longer available.');
     return targets[clue.target];
   }

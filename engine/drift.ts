@@ -16,9 +16,9 @@ export const stretchOf = (days: number): Carry => ({ next: 1, later: LAGS.map((l
 export const FRESH: Carry = { next: 0, later: LAGS.map(() => 0) };
 
 export function carryOver(count: number, value: (i: number) => number): Carry {
-  const x = Float64Array.from({ length: count }, (_, i) => value(i));
+  const x = new Float64Array(count);
   let mean = 0;
-  for (let i = 0; i < count; i++) mean += x[i];
+  for (let i = 0; i < count; i++) mean += (x[i] = value(i));
   mean /= count;
   let spread = 0;
   for (let i = 0; i < count; i++) {

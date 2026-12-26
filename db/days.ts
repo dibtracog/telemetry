@@ -21,5 +21,7 @@ export function canStillCall(day: string, now: Date): boolean {
   return now < new Date(y, m - 1, d, CALL_BY);
 }
 
+const dayFormatter = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+
 /** "Friday 26 December" */
-export const dayName = (day: string): string => new Date(`${day}T00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', '');
+export const dayName = (day: string): string => dayFormatter.format(new Date(`${day}T00:00Z`)).replace(',', '');

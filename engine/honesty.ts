@@ -5,6 +5,7 @@ import type { PastCall } from './types.ts';
 /** Gives the methods that have been closest lately more say. */
 export class Voting {
   private losses = [0, 0, 0];
+  private recentExcess = 0;
 
   /** linksCount: Links has no say until there is a clue to use. */
   weights(linksCount: boolean): number[] {
@@ -16,6 +17,16 @@ export class Voting {
 
   add(losses: number[]): void {
     this.losses = this.losses.map((l, i) => l * DECAY + losses[i]);
+  }
+
+  /** A formerly reliable numeric link can reverse. Stop spending its accumulated
+   * advantage when its recent Brier loss has fallen behind the usual method. */
+  addNumeric(losses: number[]): void {
+    this.add(losses);
+    this.recentExcess = this.recentExcess * 0.9 + losses[2] - losses[0];
+    if (this.recentExcess > 0.45 && this.losses[2] < this.losses[0]) {
+      this.losses[2] = this.losses[0];
+    }
   }
 }
 
@@ -53,8 +64,10 @@ export class Calibration {
   }
 
   add(chances: number[], outcome: number): void {
+    const odds = chances.length === 2 ? Math.log(clamp(chances[1 - outcome], 0.01, 0.99) / clamp(chances[outcome], 0.01, 0.99)) : undefined;
     GRID.forEach((t, i) => {
-      this.scores[i] = this.scores[i] * FORGET + Math.log(Calibration.apply(chances, t)[outcome]);
+      const score = odds === undefined ? Math.log(Calibration.apply(chances, t)[outcome]) : -Math.log1p(Math.exp(t * odds));
+      this.scores[i] = this.scores[i] * FORGET + score;
     });
   }
 }

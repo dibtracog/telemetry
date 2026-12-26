@@ -1,8 +1,8 @@
 import { buildColumns, buildContrasts, contrastVector, encode, StageTracker, Variety, type Column, type Contrast } from './clues.ts';
-import { carryOver, FRESH, proofLeft } from './drift.ts';
+import { carryOver, FRESH, proofLeft, type Carry } from './drift.ts';
 import { AGE_WEIGHT, DECAY, dot, fastCdf, invert, quadratic } from './math.ts';
 import { matchDepths } from './patterns.ts';
-import { MEMORY, WINDOW } from './settings.ts';
+import { MAYBE_SURE, MEMORY, WINDOW } from './settings.ts';
 import type { Known, Link, Pace, Question } from './types.ts';
 
 /** How doubtful the engine starts out about clues and weekdays, relative to the normal spread. */
@@ -15,6 +15,9 @@ type Fit = { m: Float64Array; cov: Float64Array; mean: number; spread: number; n
 export type Below = { usual: number; patterns: number; links: number };
 
 export type NumberForecast = {
+  estimate: number;
+  mean: number;
+  scale: number;
   below(line: number): Below;
   median: number;
   low: number;
@@ -39,9 +42,10 @@ export class NumberTarget {
   private trackers: StageTracker[];
   private decimals = 0;
   private proof: number;
-  /** By column: the share of its proof that counts, once drift is taken off. */
-  private left: number[] = [];
+  private residualCarry?: Carry;
+  private effects: ({ effect: number; sure: number } | undefined)[] = [];
   private scratch: Float64Array;
+  private matrices: Float64Array[];
   /** Positions of the recent results, from smallest to largest. */
   private order: number[] = [];
   /** The recent results in time order, and how far the regression was off for each. */
@@ -57,6 +61,7 @@ export class NumberTarget {
     this.g = new Float64Array(this.size * this.size);
     this.b = new Float64Array(this.size);
     this.scratch = new Float64Array(this.size);
+    this.matrices = Array.from({length: 4}, () => new Float64Array(this.size * this.size));
     this.variety = new Variety(this.columns);
     this.trackers = this.contrasts.map(() => new StageTracker());
   }
@@ -87,7 +92,8 @@ export class NumberTarget {
     this.variety.add(known);
     this.refit();
     this.measureMisses();
-    this.measureDrift();
+    this.effects.length = 0;
+    this.residualCarry = undefined;
     this.updateStages();
   }
 
@@ -113,13 +119,6 @@ export class NumberTarget {
     }
   }
 
-  private measureDrift(): void {
-    const start = Math.max(0, this.values.length - WINDOW);
-    const size = this.values.length - start;
-    const misses = carryOver(size, (i) => this.misses[i]);
-    this.left = [0, ...this.columns.map((c, k) => proofLeft(size, c.kind === 'weekday' ? FRESH : carryOver(size, (i) => this.rows[start + i][k + 1]), misses))];
-  }
-
   /** Bayesian linear regression from running totals. Every clue starts at "no effect". */
   private refit(): void {
     const d = this.size;
@@ -139,13 +138,12 @@ export class NumberTarget {
       prior[k] = scale / (variance * doubt * doubt);
     });
     let noise = this.fit ? Math.max(Math.min(this.fit.noise, variance), floor) : variance;
-    let cov: Float64Array = new Float64Array(0);
+    const [a, l, li, cov] = this.matrices;
     const m = new Float64Array(d);
-    const a = new Float64Array(d * d);
     for (let round = 0; round < 2; round++) {
       for (let i = 0; i < d * d; i++) a[i] = this.g[i] / noise;
       for (let i = 0; i < d; i++) a[i * d + i] += prior[i];
-      cov = invert(a, d);
+      invert(a, d, l, li, cov);
       for (let i = 0; i < d; i++) {
         let s = 0;
         for (let j = 0; j < d; j++) s += cov[i * d + j] * centred[j];
@@ -159,23 +157,42 @@ export class NumberTarget {
     this.fit = { m, cov, mean, spread: Math.sqrt(variance), noise };
   }
 
-  private effect(i: number): { effect: number; sure: number } {
+  private effect(i: number, forStage = false): { effect: number; sure: number } {
     const { m, cov } = this.fit!;
+    if (this.effects[i]) return this.effects[i]!;
     const v = contrastVector(this.contrasts[i], this.scratch, this.average);
     const effect = dot(m, v);
-    return { effect, sure: fastCdf((this.left[this.contrasts[i].column] * Math.abs(effect)) / Math.sqrt(Math.max(quadratic(cov, v, this.size), 1e-12))) };
+    const deviation = Math.sqrt(Math.max(quadratic(cov, v, this.size), 1e-12));
+    const upper = fastCdf(Math.abs(effect) / deviation);
+    // Drift can only reduce confidence. A weak clue cannot advance its stage,
+    // but links() still computes its exact value if a caller requests it.
+    if (forStage && upper < MAYBE_SURE) return { effect, sure: upper };
+    const start = Math.max(0, this.count - WINDOW);
+    const size = this.count - start;
+    const c = this.columns[i];
+    const clue = c.kind === 'weekday' ? FRESH : carryOver(size, j => this.rows[start+j][i+1]);
+    const misses = c.kind === 'weekday' ? FRESH : (this.residualCarry ??= carryOver(size, j => this.misses[j]));
+    const left = proofLeft(size, clue, misses);
+    const result = { effect, sure: fastCdf(left * Math.abs(effect) / deviation) };
+    this.effects[i] = result;
+    return result;
   }
 
   private updateStages(): void {
     this.contrasts.forEach((c, i) => {
       if (!this.variety.enough(i)) return this.trackers[i].update(0, false, 1);
-      this.trackers[i].update(this.effect(i).sure, true, (c.group.length > 2 ? c.group.length : 1) * this.proof);
+      this.trackers[i].update(this.effect(i, true).sure, true, (c.group.length > 2 ? c.group.length : 1) * this.proof);
     });
   }
 
-  links(): Link[] {
+  links(provenOnly = false): Link[] {
     if (!this.fit) return [];
-    return this.contrasts.map((c, i) => ({ clue: c.clue, option: c.option, stage: this.trackers[i].stage, ...this.effect(i) }));
+    const links: Link[] = [];
+    this.contrasts.forEach((c, i) => {
+      const stage = this.trackers[i].stage;
+      if (!provenOnly || stage === 'link') links.push({ clue: c.clue, option: c.option, stage, ...this.effect(i) });
+    });
+    return links;
   }
 
   /** How far each clue moves this particular forecast away from an average one. */
@@ -219,10 +236,10 @@ export class NumberTarget {
     const depths = matchDepths(n, start, (p, q) => all[p] < median === all[q] < median, this.gaps, gapNow);
     for (let k = 1; k <= MEMORY; k++) {
       let matched = 0;
-      for (let i = start; i < n; i++) if (depths[i] >= k) matched += AGE_WEIGHT[n - 1 - i];
+      for (let i = start; i < n; i++) if (depths[i - start] >= k) matched += AGE_WEIGHT[n - 1 - i];
       if (!matched) break;
-      const next = new Float64Array(size);
-      for (let i = 0; i < size; i++) next[i] = ((depths[start + i] >= k ? AGE_WEIGHT[size - 1 - i] : 0) + 6 * patterns[i]) / (matched + 6);
+      const next = k === 1 ? new Float64Array(size) : patterns;
+      for (let i = 0; i < size; i++) next[i] = ((depths[i] >= k ? AGE_WEIGHT[size - 1 - i] : 0) + 6 * patterns[i]) / (matched + 6);
       patterns = next;
       vague = (6 * vague) / (matched + 6);
     }
@@ -238,7 +255,11 @@ export class NumberTarget {
 
     const perWidth = 1 / width;
     const perWide = 1 / wide;
+    // Several scoring quantiles often coincide with each other or a candidate line.
+    const evaluated = new Map<number, Below>();
     const below = (line: number): Below => {
+      const cached = evaluated.get(line);
+      if (cached) return cached;
       const edge = line - resolution / 2;
       let u = 0;
       let p = 0;
@@ -250,15 +271,20 @@ export class NumberTarget {
         l += AGE_WEIGHT[size - 1 - i] * fastCdf((edge - estimate - misses[i]) * perWide);
       }
       const v = fastCdf((edge - mean) / vagueSpread);
-      return {
+      const result = {
         usual: u + vagueUsual * v,
         patterns: p + vague * v,
         links: (l + 3 * fastCdf((edge - estimate) / wideAll)) / (total + 3),
       };
+      evaluated.set(line, result);
+      return result;
     };
 
     return {
       below,
+      estimate,
+      mean,
+      scale: wideAll,
       median,
       low: quantile(0.05),
       high: quantile(0.95),

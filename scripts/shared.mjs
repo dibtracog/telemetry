@@ -1,10 +1,13 @@
+import { createHash } from 'node:crypto';
+import { setTimeout as wait } from 'node:timers/promises';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const PORT = '4310';
+export const PORT = process.env.TELEMETRY_PORT ?? '4310';
+export const identity = createHash('sha256').update(root).digest('hex').slice(0, 24);
 
 const newest = (path) => {
   const info = statSync(path);
@@ -15,17 +18,18 @@ const newest = (path) => {
 export function buildIsCurrent() {
   const stamp = join(root, '.next/BUILD_ID');
   if (!existsSync(stamp)) return false;
-  const sources = ['app', 'db', 'engine', 'proxy.ts', 'next.config.ts', 'package.json'];
+  const sources = ['app', 'db', 'engine', 'proxy.ts', 'next.config.ts', 'package.json', 'package-lock.json', 'instrumentation-client.ts'];
   return sources.every((s) => newest(join(root, s)) < statSync(stamp).mtimeMs);
 }
 
 /** What answers on the port: this app, something else, or nothing. */
 export async function whoIsThere(port = PORT) {
   try {
-    const page = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(5000) });
-    return (await page.text()).includes('<title>Telemetry</title>') ? 'app' : 'other';
+    const response = await fetch(`http://127.0.0.1:${port}/api/health`, { headers: { connection: 'close' }, signal: AbortSignal.timeout(1500), redirect: 'error' });
+    const state = await response.json().catch(() => null);
+    return state?.identity === identity ? (state.ready ? 'app' : 'starting') : 'other';
   } catch (error) {
-    return error.name === 'TimeoutError' ? 'other' : 'nothing';
+    return error.cause?.code === 'ECONNREFUSED' ? 'nothing' : 'other';
   }
 }
 
@@ -34,12 +38,17 @@ export function powershell(script, values = {}) {
 }
 
 /** Stops this project's server on the port, and nothing else. */
-export function stopApp(port = PORT) {
-  const script = `
-    foreach ($c in Get-NetTCPConnection -State Listen -LocalPort $env:APP_PORT -ErrorAction SilentlyContinue) {
-      $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)"
-      if ($p.CommandLine -and $p.CommandLine.Contains($env:APP_ROOT)) { Stop-Process -Id $p.ProcessId -Force; 'stopped' }
-    }
-    exit 0`;
-  return powershell(script, { APP_PORT: port, APP_ROOT: join(root, 'node_modules') }).includes('stopped');
+export async function stopApp(port = PORT) {
+  const state = await whoIsThere(port);
+  if (state === 'nothing') return false;
+  if (state !== 'app') throw Error('Cannot verify a ready Telemetry server on that port.');
+  const reply = await fetch(`http://127.0.0.1:${port}/api/stop`, {
+    method: 'POST', headers: { connection: 'close', 'x-telemetry-stop': identity }, redirect: 'error', signal: AbortSignal.timeout(3000)
+  });
+  if (!reply.ok) throw Error('The server refused to stop.');
+  for (let n = 0; n < 100; n++) {
+    await wait(50);
+    if (await whoIsThere(port) === 'nothing') return true;
+  }
+  throw Error('Still waiting for Telemetry to stop.');
 }

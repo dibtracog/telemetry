@@ -29,8 +29,9 @@ export function fastCdf(z: number): number {
 }
 
 /** Inverse of a symmetric positive-definite n x n matrix stored row by row. */
-export function invert(a: Float64Array, n: number): Float64Array {
-  const l = new Float64Array(n * n);
+export function invert(a: Float64Array, n: number,
+  l: Float64Array = new Float64Array(n*n), li: Float64Array = new Float64Array(n*n), out: Float64Array = new Float64Array(n*n),
+): Float64Array {
   for (let i = 0; i < n; i++) {
     for (let j = 0; j <= i; j++) {
       let s = a[i * n + j];
@@ -38,7 +39,6 @@ export function invert(a: Float64Array, n: number): Float64Array {
       l[i * n + j] = i === j ? Math.sqrt(Math.max(s, 1e-12)) : s / l[j * n + j];
     }
   }
-  const li = new Float64Array(n * n);
   for (let i = 0; i < n; i++) {
     li[i * n + i] = 1 / l[i * n + i];
     for (let j = 0; j < i; j++) {
@@ -47,7 +47,6 @@ export function invert(a: Float64Array, n: number): Float64Array {
       li[i * n + j] = s / l[i * n + i];
     }
   }
-  const out = new Float64Array(n * n);
   for (let i = 0; i < n; i++) {
     for (let j = 0; j <= i; j++) {
       let s = 0;

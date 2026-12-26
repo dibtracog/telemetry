@@ -244,7 +244,7 @@ export class CategoryTarget {
       const seen: number[] = Array(this.outcomes).fill(0);
       let total = 0;
       for (let i = start; i < n; i++) {
-        if (depths[i] < k) continue;
+        if (depths[i - start] < k) continue;
         const w = AGE_WEIGHT[n - 1 - i];
         seen[this.values[i]] += w;
         total += w;
