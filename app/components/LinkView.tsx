@@ -6,7 +6,7 @@ import type { LinkDays } from '../../db/picture.ts';
 import { useGo } from './Curtain.tsx';
 import { Back, fit, Pill, pillWidth, Scene, Spoken, Tap, useStage, Words } from './scene/Scene.tsx';
 import { useKeys } from './scene/motion.ts';
-import { BLACK, inkOf, mix, pile, short, WHITE } from './scene/shapes.ts';
+import { BLACK, clamp, inkOf, mix, pile, rangeOf, short, WHITE } from './scene/shapes.ts';
 import { percent } from './words.ts';
 
 const NAMES: Record<When, string> = { next: 'Next day', same: 'Same day', entry: '' };
@@ -46,8 +46,8 @@ function Close({ theory, views, others }: Props) {
 
   const drawn = useMemo(() => {
     const all = groups.flatMap((g) => g.values);
-    const [min, max] = [Math.min(...all), Math.max(...all)];
-    const place = (v: number): number => (max === min ? mix(low, high, 0.5) : mix(high, low, (v - min) / (max - min)));
+    const [min, max] = outcome ? [0, 1] : rangeOf(all);
+    const place = (v: number): number => (max === min ? mix(low, high, 0.5) : mix(high, low, clamp((v - min) / (max - min), 0, 1)));
     // Dots get smaller until the widest pile fits its column.
     for (const size of [27, 23, 19, 15, 12, 9, 7, 5]) {
       if (outcome) {

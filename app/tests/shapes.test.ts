@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { countAt, crumple, drawTree, fitWords, leafPath, MOST_LEAVES, neck, pile, planTree, provenAt, radiusFor, short, snap, valueFor } from '../components/scene/shapes.ts';
+import { countAt, crumple, drawTree, fitWords, leafPath, MOST_LEAVES, neck, pile, planTree, provenAt, radiusFor, rangeOf, short, snap, valueFor } from '../components/scene/shapes.ts';
+import { sameClaim } from '../components/words.ts';
 
 const near = (a: number, b: number, by: number, why: string): void => assert.ok(Math.abs(a - b) <= by, `${why}: ${a} is not ${b}`);
 
@@ -86,4 +87,24 @@ test('dots in a pile never overlap and stay close to their value', () => {
       for (const b of dots.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 11 * 0.9);
     });
   }
+});
+
+test('one extreme result never flattens the picture of the others', () => {
+  const usual = [30, 35, 38, 40, 42, 45, 47, 50, 55, 60];
+  assert.deepEqual(rangeOf(usual), [30, 60], 'nothing unusual, nothing cut');
+  assert.deepEqual(rangeOf([...usual, 1_000_000]), [30, 60]);
+  assert.deepEqual(rangeOf([-1_000_000, ...usual]), [30, 60]);
+  assert.deepEqual(rangeOf([10, 20, 1000]), [10, 1000], 'too few to know what is usual');
+  assert.deepEqual(rangeOf([5, 5, 5, 5, 5, 5, 5, 5, 5, 9]), [5, 9], 'mostly the same value still shows the other one');
+  assert.deepEqual(rangeOf([7]), [7, 7]);
+});
+
+test('two calls say the same thing only when side and line, or the option, match', () => {
+  const over = { kind: 'number', side: 'over', line: 45 } as const;
+  assert.ok(sameClaim(over, { ...over }));
+  assert.ok(!sameClaim(over, { ...over, line: 40 }));
+  assert.ok(!sameClaim(over, { ...over, side: 'under' }));
+  assert.ok(sameClaim({ kind: 'option', option: 1 }, { kind: 'option', option: 1 }));
+  assert.ok(!sameClaim({ kind: 'option', option: 1 }, { kind: 'option', option: 0 }));
+  assert.ok(!sameClaim(over, { kind: 'option', option: 0 }));
 });

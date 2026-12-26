@@ -9,9 +9,10 @@ import { AnswerNumber } from './AnswerNumber.tsx';
 import { AnswerPick } from './AnswerPick.tsx';
 import { post } from './controls.tsx';
 import { useGo } from './Curtain.tsx';
-import { Back, Line, Pill, pillWidth, Scene, Spoken, Tap, useStage, Words } from './scene/Scene.tsx';
+import { Back, Line, Pill, pillWidth, Scene, Skip, Spoken, useStage, Words } from './scene/Scene.tsx';
 import { isTaken, useKeys } from './scene/motion.ts';
 import { BLACK, inkOf, WHITE } from './scene/shapes.ts';
+import { judged, Verdict, type Judged } from './Verdict.tsx';
 import { withItsUnit } from './words.ts';
 
 type Given = Record<string, number | null>;
@@ -68,7 +69,7 @@ function Missing({ days, busy, onFill, onSkip, onLeave }: { days: string[]; busy
 type Props = { initial: CardState; paint: Record<number, Paint>; /** Where the new leaves are, afterwards. */ tree: string; /** Where to go without answering. */ home: string };
 
 function Flow({ initial, paint, tree, home }: Props) {
-  const { W, H, ink } = useStage();
+  const { W, H } = useStage();
   const go = useGo();
   const [state, setState] = useState(initial);
   const [filling, setFilling] = useState(initial.mode !== 'missing');
@@ -77,9 +78,11 @@ function Flow({ initial, paint, tree, home }: Props) {
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [tries, setTries] = useState(0);
+  /** How my calls did, before going on to what comes after them. */
+  const [verdict, setVerdict] = useState<{ reveals: Judged[]; last: string; then: () => void } | null>(null);
   const { visit, mode } = state;
   const asks = visit?.asks ?? [];
-  const ask = filling ? asks[index] : undefined;
+  const ask = filling && !verdict ? asks[index] : undefined;
   const leave = (): void => go(home, home === '/forest' ? { into: 'white' } : undefined);
 
   const send = async (given: Given): Promise<void> => {
@@ -91,7 +94,7 @@ function Flow({ initial, paint, tree, home }: Props) {
       setTries((n) => n + 1);
       return setProblem(status === 400 ? wrong : "That wasn't saved. Is the app still running?");
     }
-    const next = (data as Settled).state;
+    const { reveals, state: next } = data as Settled;
     if (status === 409) {
       setBusy(false);
       // Another window got there first. Carry on from where things really stand.
@@ -101,16 +104,21 @@ function Flow({ initial, paint, tree, home }: Props) {
       setIndex(0);
       return setProblem('That was already answered in another window.');
     }
-    if ((mode === 'missing' || mode === 'ask') && next.mode === 'missing') {
+    if (mode === 'clues') return go(home);
+    const told = judged(reveals);
+    const more = (mode === 'missing' || mode === 'ask') && next.mode === 'missing';
+    const then = (): void => {
+      if (!more) return go(Object.values(given).some((v) => v !== null) ? `${tree}?new=1` : tree, { into: 'white' });
+      setVerdict(null);
       setBusy(false);
       // After a day I had called, first ask what to do about the days after it.
       setFilling(mode === 'missing');
       setState(next);
       setAnswers({});
-      return setIndex(0);
-    }
-    if (mode === 'clues') return go(home);
-    go(Object.values(given).some((v) => v !== null) ? `${tree}?new=1` : tree, { into: 'white' });
+      setIndex(0);
+    };
+    if (told.length) setVerdict({ reveals: told, last: more ? 'Go on' : 'See the tree', then });
+    else then();
   };
 
   const give = (value: number | null): void => {
@@ -144,6 +152,7 @@ function Flow({ initial, paint, tree, home }: Props) {
     else if (event.key === 'Escape') back();
   });
 
+  if (verdict) return <Verdict reveals={verdict.reveals} last={verdict.last} onDone={verdict.then} />;
   if (!filling)
     return (
       <>
@@ -178,12 +187,7 @@ function Flow({ initial, paint, tree, home }: Props) {
           {visit!.title}
         </Words>
       )}
-      <Tap label="Skip" onTap={() => give(null)} disabled={busy}>
-        <rect x={W - 160} y={30} width={130} height={76} fill="transparent" />
-        <Words x={W - 56} y={80} size={40} anchor="end" thin fill={ink}>
-          Skip
-        </Words>
-      </Tap>
+      <Skip onTap={() => give(null)} disabled={busy} />
       <Spoken live>{ask.wording}</Spoken>
       {problem && <Line y={ask.type === 'yes_no' ? 148 : H - 88}>{problem}</Line>}
     </>

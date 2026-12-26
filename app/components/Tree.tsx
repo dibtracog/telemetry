@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { Grown } from '../../db/picture.ts';
 import { useGo, type From } from './Curtain.tsx';
 import { fit, Round, Scene, Spoken, Tap, TreeButton, useStage, widthOf, Words } from './scene/Scene.tsx';
+import { useHint } from './scene/hints.ts';
 import { isTaken, useKeys, useRun } from './scene/motion.ts';
-import { BLACK, clamp, countAt, inkOf, WHITE, type Drawn } from './scene/shapes.ts';
+import { BLACK, clamp, countAt, inkOf, provenAt, WHITE, type Drawn } from './scene/shapes.ts';
 import { leavesAt, TreePicture, useTree } from './TreePicture.tsx';
 
 /** Names next to their branches: the lowest ones below, the rest above, and never on top of each other. */
@@ -70,6 +71,14 @@ function Growing({ tree, fresh }: { tree: Grown; fresh: boolean }) {
     event.preventDefault();
   });
 
+  const [hint, known] = useHint([
+    { key: 'leaves', text: 'One leaf for each answer. Outlined ones: not proven yet', when: !tree.paused && tree.branches.some((b) => b.colour !== undefined && !provenAt(b.proven, last)) },
+    { key: 'time', text: 'Drag to see it grow', when: last > 2 },
+  ]);
+  useEffect(() => {
+    if (age !== last) known('time');
+  }, [age, last, known]);
+
   const whole = tree.pace === 'daily' ? Math.round(age) : tree.age === 0 ? 0 : Math.round(age);
   const unit = tree.pace === 'daily' ? (whole === 1 ? 'day' : 'days') : whole === 1 ? 'time' : 'times';
   const digits = String(whole);
@@ -105,6 +114,11 @@ function Growing({ tree, fresh }: { tree: Grown; fresh: boolean }) {
       ))}
       <Spoken>{`${tree.name}, ${digits} ${unit}. ${tree.branches.map((b) => `${b.name}: ${countAt(b.leaves, age)} answers, ${b.proven.some(([a, z]) => age >= a && (z === null || age < z)) ? 'proven' : 'not proven yet'}`).join('. ')}.`}</Spoken>
 
+      {hint && (
+        <Words x={last > 1 ? (from + to) / 2 : W * 0.605} y={ground + 50} size={30} anchor="middle" thin fill="#6b6b6b" className="appear">
+          {hint.text}
+        </Words>
+      )}
       {last > 1 && (
         <g
           role="slider"

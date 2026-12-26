@@ -2,18 +2,34 @@
 
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type PointerEvent } from 'react';
-import type { TargetPage, When } from '../../db/insights.ts';
+import type { TargetEntry, TargetPage, When } from '../../db/insights.ts';
 import type { Day, Paint } from '../../db/picture.ts';
 import type { Ask } from '../../db/visits.ts';
+import { withUnit, type Verdict } from '../../engine/language.ts';
+import { MIN_CALLS } from '../../engine/settings.ts';
 import { Question } from './Answer.tsx';
 import { post } from './controls.tsx';
 import { useGo } from './Curtain.tsx';
 import { Back, Line, Round, Scene, Spoken, Tap, useStage, Words } from './scene/Scene.tsx';
+import { useHint } from './scene/hints.ts';
 import { isTaken, useKeys } from './scene/motion.ts';
-import { BLACK, clamp, inkOf, WHITE } from './scene/shapes.ts';
-import { callWords, percent, withItsUnit } from './words.ts';
+import { BLACK, clamp, inkOf, rangeOf, WHITE } from './scene/shapes.ts';
+import { callWords, percent, plural, withItsUnit } from './words.ts';
 
 type Props = { page: TargetPage; days: Day[]; asks: Ask[]; paint: Record<number, Paint> };
+
+const HOW: Record<Verdict, string> = { called_it: 'Called it.', you_beat_me: 'You beat me.', i_was_wrong: 'I was wrong.' };
+
+/** The one thing worth saying about this day. The latest day speaks for all of them, and an ordinary one says nothing. */
+function noticed({ summary, entries, shifts }: TargetPage, entry: TargetEntry | undefined, latest: boolean): string {
+  if (entry) {
+    if (summary.stage === 'tracking' && entries.find((e) => e.value === summary.best) === entry) return 'Your best so far.';
+    if (entry.call && summary.surprises.some((s) => s.turn === entry.turn)) return `This one surprised me. I was ${percent(entry.call.sure)} sure.`;
+    const shift = shifts.find((s) => s.from === entry.title);
+    if (shift) return `Something changed around here. ${shift.sentence}`;
+  }
+  return latest ? summary.recent : '';
+}
 
 /** One day's answers as bubbles. Tap one to put it right. */
 function Answers({ day, asks, paint, onPick, onBack }: { day: Day; asks: Ask[]; paint: Props['paint']; onPick: (ask: Ask) => void; onBack: () => void }) {
@@ -107,12 +123,14 @@ function Dots({ page, days, asks, paint }: Props) {
   const gap = shown > 1 ? Math.min(74, (right - left) / (shown - 1)) : 0;
   const x = (i: number): number => right - (Math.min(days.length, from + shown) - 1 - i) * gap;
   const all = number ? entries.flatMap((e) => [e.value, ...(e.call?.claim.kind === 'number' ? [e.call.claim.line] : [])]) : [];
-  const [low, high] = [Math.min(...all), Math.max(...all)];
+  const [low, high] = number ? rangeOf(all) : [0, 1];
   const [top, bottom] = [H * 0.3, H * 0.76];
-  const y = (value: number): number => bottom - (number ? (high === low ? 0.5 : (value - low) / (high - low)) : options.length > 1 ? value / (options.length - 1) : 0.5) * (bottom - top);
+  const y = (value: number): number => bottom - (number ? (high === low ? 0.5 : clamp((value - low) / (high - low), 0, 1)) : options.length > 1 ? value / (options.length - 1) : 0.5) * (bottom - top);
   const r = clamp(gap * 0.36, 7, 15);
 
+  const [hint, known] = useHint([{ key: 'drag', text: 'Drag across the days', when: days.length > 2 }]);
   const pick = (i: number): void => {
+    if (i !== picked) known('drag');
     const next = clamp(i, 0, days.length - 1);
     setPicked(next);
     if (next < from) setFirst(next);
@@ -164,18 +182,27 @@ function Dots({ page, days, asks, paint }: Props) {
   const entry = entryOf.get(day.turn);
   const value = day.answers[q.id];
   const said = entry?.call ? `I said ${callWords(entry.call.claim, options)}` : value === undefined ? '' : 'no call';
-  const spoken = `${day.title}: ${value === undefined ? 'skipped' : withItsUnit(q, value)}. ${entry?.call ? `${said}, ${percent(entry.call.sure)} sure, and that was ${entry.call.hit ? 'right' : 'wrong'}.` : 'I made no call.'}`;
+  const verdict = entry?.call ? HOW[entry.call.verdict] : '';
+  const notice = noticed(page, entry, picked >= days.length - 1);
+  const spoken = `${day.title}: ${value === undefined ? 'skipped' : withItsUnit(q, value)}. ${entry?.call ? `${said}, ${percent(entry.call.sure)} sure, and that was ${entry.call.hit ? 'right' : 'wrong'}.` : 'I made no call.'}${notice ? ` ${notice}` : ''}`;
   return (
     <>
       <Back onTap={back} />
       <Words x={120} y={80} size={40} width={W * 0.4}>
         {q.name}
       </Words>
+      {notice && (
+        <g key={notice} className="appear">
+          <Words x={120} y={142} size={34} width={W * 0.38} lines={2} thin fill="#a6a6a6">
+            {notice}
+          </Words>
+        </g>
+      )}
       <Words x={W - 56} y={132} size={104} anchor="end" width={W * 0.48}>
         {value === undefined ? 'skipped' : withItsUnit(q, value)}
       </Words>
-      <Words x={W - 56} y={186} size={40} thin anchor="end" width={W * 0.6}>
-        {`${day.title}${said ? `, ${said}` : ''}`}
+      <Words x={W - 56} y={186} size={40} thin anchor="end" width={W * 0.5}>
+        {`${day.title}${said ? `, ${said}` : ''}${verdict ? `. ${verdict}` : ''}`}
       </Words>
 
       {options.map((o, i) => (
@@ -214,6 +241,8 @@ function Dots({ page, days, asks, paint }: Props) {
             <g key={d.turn}>
               {claim?.kind === 'number' && <path d={`M${x(i) - half} ${y(claim.line)}H${x(i) + half}M${x(i)} ${y(claim.line)}V${y(claim.line) + (claim.side === 'under' ? 16 : -16)}`} stroke={mark} strokeWidth={on ? 7 : 4} strokeLinecap="round" />}
               {claim?.kind === 'option' && <line x1={x(i) - half} x2={x(i) + half} y1={y(claim.option)} y2={y(claim.option)} stroke={mark} strokeWidth={on ? 9 : 6} strokeLinecap="round" />}
+              {/* Far outside the picture: the dot waits at the edge, and an arrow says it goes on. */}
+              {e && number && (e.value > high || e.value < low) && <path d={e.value > high ? `M${x(i) - 9} ${cy - r * 1.6 - 9}l9 -10l9 10` : `M${x(i) - 9} ${cy + r * 1.6 + 9}l9 10l9 -10`} fill="none" stroke={WHITE} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />}
               {e ? <circle cx={x(i)} cy={cy} r={on ? r * 1.6 : r} fill={e.call && !e.call.hit ? BLACK : WHITE} stroke={WHITE} strokeWidth={on ? 6 : clamp(r * 0.32, 2.5, 4)} /> : <circle cx={x(i)} cy={cy} r={on ? 9 : 4} fill={on ? WHITE : '#6b6b6b'} />}
             </g>
           );
@@ -222,6 +251,12 @@ function Dots({ page, days, asks, paint }: Props) {
       {from > 0 && (
         <Words x={56} y={H * 0.255} size={30} thin fill="#a6a6a6">
           {`← ${from} earlier`}
+        </Words>
+      )}
+
+      {hint && (
+        <Words x={W / 2} y={H * 0.255} size={32} anchor="middle" thin fill="#a6a6a6" className="appear">
+          {hint.text}
         </Words>
       )}
 
@@ -251,16 +286,38 @@ const WHEN: Record<When, string> = { next: 'Used in my calls.', same: 'Same day 
 
 /** The whole reasoning in words, for anyone who scrolls down. */
 function InWords({ page }: { page: TargetPage }) {
-  const { votes, found, shifts, record, entries } = page;
+  const { votes, found, shifts, record, entries, summary, question: q } = page;
+  const options = q.type === 'yes_no' ? ['no', 'yes'] : q.options;
   const H2 = 'text-[40px] font-bold tracking-tight';
   return (
     <div id="words" className="bg-black text-white">
       <div className="mx-auto max-w-[1100px] space-y-20 px-8 py-24 text-[22px]">
+        {summary.stage !== 'empty' && (
+          <section>
+            <h2 className={H2}>What stands out</h2>
+            <p className="mt-4 max-w-[46ch]">
+              {summary.recent} {summary.stage === 'early' && <span className="text-soft">{`I'm still learning. ${plural(summary.count, 'result')} so far.`}</span>}
+            </p>
+            {summary.stage === 'tracking' && summary.best !== undefined && <p className="mt-4">{`Your best so far is ${withUnit(summary.best, q.unit)}.`}</p>}
+            {summary.surprises.length > 0 && (
+              <>
+                <p className="mt-10">{summary.surprises.length === 1 ? 'The last day that surprised me:' : 'The last days that surprised me:'}</p>
+                <ul className="mt-4 space-y-4">
+                  {summary.surprises.map((s) => (
+                    <li key={s.turn}>
+                      {`${s.title}: ${withItsUnit(q, s.value)}.`} <span className="text-soft">{`I said ${callWords(s.call!.claim, options)}, ${percent(s.call!.sure)} sure.`}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        )}
         {record.calls > 0 && (
           <section>
             <h2 className={H2}>Am I any good?</h2>
             <p className="mt-4 max-w-[46ch]">
-              {`I called ${record.hits} of ${record.calls} right. Always guessing your usual would have got ${record.usualHits}. ${record.verdict === 'edge' ? 'So I know something about you.' : record.verdict === 'no_edge' ? "So far I'm no better than that." : "It's too early to say which is better."}`}
+              {`I called ${record.hits} of ${record.calls} right. Always guessing your usual would have got ${record.usualHits}. ${record.verdict === 'edge' ? 'So I know something about you.' : record.verdict === 'no_edge' ? "So far I'm no better than that." : record.calls < MIN_CALLS ? "It's too early to say which is better." : 'The gap is still too small to trust.'}`}
             </p>
           </section>
         )}

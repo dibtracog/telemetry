@@ -150,6 +150,19 @@ export function Round({ x, y, r = 56, sign, label, onTap, solid = true, disabled
 
 export const Back = ({ onTap, label = 'Back' }: { onTap: () => void; label?: string }) => <Round x={66} y={66} r={30} sign="back" solid={false} label={label} onTap={onTap} />;
 
+/** Always at the top right while something can be passed over. */
+export function Skip({ onTap, disabled }: { onTap: () => void; disabled?: boolean }) {
+  const { W, ink } = useStage();
+  return (
+    <Tap label="Skip" onTap={onTap} disabled={disabled}>
+      <rect x={W - 160} y={30} width={130} height={76} fill="transparent" />
+      <Words x={W - 56} y={80} size={40} anchor="end" thin fill={ink}>
+        Skip
+      </Words>
+    </Tap>
+  );
+}
+
 /** The way out of a theory: a small tree, or two for the whole forest. */
 export function TreeButton({ x, y, many, label, onTap }: { x: number; y: number; many?: boolean; label: string; onTap: () => void }) {
   const { ink, paper } = useStage();
@@ -188,18 +201,19 @@ export const Spoken = ({ children, live }: { children: string; live?: boolean })
   </foreignObject>
 );
 
-/** One short line at the bottom, such as a problem. */
-export function Line({ children, y, onTap }: { children: string; y?: number; onTap?: () => void }) {
+/** One short line at the bottom, such as a problem. In the middle, or ending at end. */
+export function Line({ children, y, end, onTap }: { children: string; y?: number; end?: number; onTap?: () => void }) {
   const { W, H, paper, ink, small } = useStage();
   const size = Math.max(32, small);
   const fitted = fit(children, W - 640, size, small, 2);
   const w = Math.max(...fitted.lines.map((l) => widthOf(l, fitted.size))) + 72;
   const h = fitted.lines.length * fitted.size * 1.15 + 44;
   const middle = y ?? H - 88;
+  const x = end === undefined ? W / 2 : end - w / 2;
   const body = (
     <g className="pop">
-      <rect x={W / 2 - w / 2} y={middle - h / 2} width={w} height={h} rx={Math.min(44, h / 2)} fill={ink} stroke={paper} strokeWidth={5} />
-      <Words x={W / 2} y={middle + fitted.size * 0.36} size={size} width={W - 640} lines={2} anchor="middle" fill={paper}>
+      <rect x={x - w / 2} y={middle - h / 2} width={w} height={h} rx={Math.min(44, h / 2)} fill={ink} stroke={paper} strokeWidth={5} />
+      <Words x={x} y={middle + fitted.size * 0.36} size={size} width={W - 640} lines={2} anchor="middle" fill={paper}>
         {children}
       </Words>
       <Spoken live>{children}</Spoken>

@@ -14,6 +14,9 @@ export const withItsUnit = (q: Named, value: number | null | undefined): string 
 /** What was called, as short as it can be: <20, 20+, yes. */
 export const callWords = (claim: Claim, options?: string[]): string => (claim.kind === 'option' ? (options?.[claim.option] ?? '') : claim.side === 'under' ? `<${short(claim.line)}` : `${short(claim.line)}+`);
 
+/** Do two calls say the same thing? Only then can how sure they are be compared. */
+export const sameClaim = (a: Claim, b: Claim): boolean => (a.kind === 'number' ? b.kind === 'number' && a.side === b.side && a.line === b.line : b.kind === 'option' && a.option === b.option);
+
 export const percent = (share: number): string => `${Math.round(share * 100)}%`;
 export const plural = (n: number, word: string): string => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
 /** How old a tree is, in words. */

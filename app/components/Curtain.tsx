@@ -9,6 +9,11 @@ const GoContext = createContext<Go>(() => {});
 /** Moves to another screen. Into a theory, black grows until it fills the window. On the way out it shrinks back. */
 export const useGo = (): Go => useContext(GoContext);
 
+// One line for the whole window: a message never comes back to the window that sent it.
+let line: BroadcastChannel | null = null;
+/** Tells every other open window that the data underneath it changed. */
+export const tellOthers = (what: 'replaced' | 'added'): void => line?.postMessage(what);
+
 const isStill = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function Curtain({ children }: { children: ReactNode }) {
@@ -16,6 +21,13 @@ export function Curtain({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [veil, setVeil] = useState<{ kind: 'cover' | 'solid' | 'reveal'; x: number; y: number } | null>(null);
   const left = useRef(path);
+
+  // Another window brought data back. What this one shows may not exist any more, so it starts afresh.
+  useEffect(() => {
+    const channel = (line = new BroadcastChannel('telemetry-data'));
+    channel.onmessage = ({ data }) => (data === 'replaced' ? window.location.assign('/') : router.refresh());
+    return () => channel.close();
+  }, [router]);
 
   const go = useCallback<Go>(
     (href, how) => {

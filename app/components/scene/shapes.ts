@@ -81,6 +81,19 @@ export function valueFor(radius: number, scale: { min: number; max: number; step
   return snap(scale.min + raw * (scale.max - scale.min), scale.step);
 }
 
+/**
+ * The range a picture shows. One extreme value must not squash all the others
+ * into a line, so anything far outside the middle of them stays at the edge.
+ */
+export function rangeOf(values: readonly number[]): [low: number, high: number] {
+  const sorted = [...values].sort((a, b) => a - b);
+  const cut = Math.max(1, Math.floor(sorted.length / 10));
+  const [a, b] = [sorted[cut], sorted[sorted.length - 1 - cut]];
+  if (sorted.length < 8 || a === b) return [sorted[0], sorted.at(-1)!];
+  const room = 3 * (b - a);
+  return [sorted.find((v) => v >= a - room)!, sorted.findLast((v) => v <= b + room)!];
+}
+
 export function snap(value: number, step: number): number {
   const places = Math.max(0, 2 - Math.floor(Math.log10(step)));
   return Number((Math.round(value / step) * step).toFixed(places));

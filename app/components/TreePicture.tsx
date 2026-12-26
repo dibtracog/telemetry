@@ -36,7 +36,7 @@ export const TreePicture = memo(function TreePicture({ tree, drawn, age, x, y, z
         const newest = branch.leaves.at(-1) === tree.age ? Math.min(all, MOST_LEAVES) - 1 : -1;
         return (
           <g key={branch.id} fill={solid ? colour : WHITE} stroke={solid ? WHITE : colour} strokeWidth={solid ? 1 : line} strokeLinejoin="round">
-            <title>{`${branch.name}: ${all.toLocaleString('en')} ${all === 1 ? 'answer' : 'answers'}`}</title>
+            <title>{`${branch.name}: ${all.toLocaleString('en')} ${all === 1 ? 'answer' : 'answers'}${branch.colour === undefined ? '' : solid ? ', proven to matter' : ', not proven yet'}`}</title>
             {drawn.leaves[b].map((leaf, i) => {
               // Today's leaves open one after another, a branch at a time.
               const share = buds ? 0.62 : i === newest && open < 1 ? easeOut(Math.min(1, Math.max(0, (open * (many + 2) - b) / 2))) : 1;
