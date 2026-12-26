@@ -1,0 +1,13 @@
+import Link from 'next/link';
+import { LOOKS } from './components/controls.tsx';
+
+export default function NotFound() {
+  return (
+    <main className="column rise flex min-h-dvh flex-col items-start justify-center gap-6">
+      <h1 className="title text-[clamp(30px,4.6vw,42px)]">There's nothing here.</h1>
+      <Link href="/" prefetch={false} className={LOOKS.main}>
+        Go home
+      </Link>
+    </main>
+  );
+}

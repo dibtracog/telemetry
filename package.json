@@ -11,7 +11,7 @@
     "restore": "node scripts/restore.mjs",
     "dev": "node scripts/app.mjs dev --data data/trial --port 4311",
     "build": "node scripts/app.mjs build",
-    "test": "node --test \"engine/tests/*.test.ts\" \"db/tests/*.test.ts\" && npm run test:speed",
+    "test": "node --test \"engine/tests/*.test.ts\" \"db/tests/*.test.ts\" \"app/tests/*.test.ts\" && npm run test:speed",
     "test:speed": "node --test \"engine/tests/speed/*.test.ts\"",
     "typecheck": "node scripts/app.mjs typegen && tsc --noEmit"
   },

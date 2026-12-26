@@ -1,0 +1,49 @@
+import { formatNumber, type Verdict } from '../../engine/language.ts';
+import type { Claim, Value } from '../../engine/types.ts';
+
+type Picture = { claim: Claim; options?: string[]; results: Value[]; /** Your newest result, once it is known. */ result?: Value };
+
+/** Room above and below the furthest results, in percent. */
+const ROOM = 16;
+/** With only a few results, they fill up from the left instead of spreading out. */
+const FEWEST = 14;
+
+/**
+ * Your past results, oldest on the left, with the app's call as a softly shaded
+ * part: a side of the line, or one of the options.
+ */
+export function Stage({ picture, verdict }: { picture: Picture; verdict?: Verdict }) {
+  const { claim, options = [], results, result } = picture;
+  const all = result === undefined ? results : [...results, result];
+  const line = claim.kind === 'number' ? claim.line : 0;
+  const [low, high] = [Math.min(line, ...all), Math.max(line, ...all)];
+  const row = 100 / options.length;
+  const y = (value: number): number => (claim.kind === 'option' ? 100 - (value + 0.5) * row : high === low ? 50 : 100 - ROOM - ((value - low) / (high - low)) * (100 - 2 * ROOM));
+  const x = (i: number): number => 4 + (92 * i) / (Math.max(results.length + 1, FEWEST) - 1);
+
+  const side = (above: boolean): React.CSSProperties => (above ? { top: 0, height: `${y(line)}%` } : { top: `${y(line)}%`, bottom: 0 });
+  const option = (value: number): React.CSSProperties => ({ top: `${y(value) - row / 2}%`, height: `${row}%` });
+  const mine = claim.kind === 'option' ? option(claim.option) : side(claim.side === 'over');
+  const yours = claim.kind === 'option' ? option(result ?? 0) : side(claim.side !== 'over');
+
+  const labels: [number, string][] = claim.kind === 'option' ? options.map((name, i) => [i, name]) : [line, ...[...new Set([low, high])].filter((v) => Math.abs(y(v) - y(line)) > 12)].map((v) => [v, formatNumber(v)]);
+  return (
+    <div aria-hidden="true" className="flex h-[200px] gap-3">
+      <div className="relative grow overflow-hidden rounded-xl border border-edge bg-raised">
+        {verdict === 'you_beat_me' ? <span className="fade absolute inset-x-0 bg-you/15" style={yours} /> : <span className={`fade absolute inset-x-0 ${verdict === 'i_was_wrong' ? 'bg-well' : 'bg-app/15'}`} style={mine} />}
+        {claim.kind === 'number' && <span className="absolute inset-x-0 -translate-y-1/2 border-t-2 border-app" style={{ top: `${y(line)}%` }} />}
+        {results.map((value, i) => (
+          <span key={i} className="absolute size-2 -translate-1/2 rounded-full bg-you/75" style={{ left: `${x(i)}%`, top: `${y(value)}%` }} />
+        ))}
+        {result !== undefined && <span className="land absolute z-10 size-4 -translate-1/2 rounded-full border-2 border-raised bg-you" style={{ left: `${x(results.length)}%`, top: `${y(result)}%`, ['--from' as string]: `${claim.kind === 'number' ? y(line) : 50}%` }} />}
+      </div>
+      <div className={`relative shrink-0 text-[13px] text-quiet tabular-nums ${claim.kind === 'option' ? 'w-14 sm:w-20' : 'w-9'}`}>
+        {labels.map(([value, name]) => (
+          <span key={name} className={`absolute max-w-full -translate-y-1/2 truncate ${(claim.kind === 'number' ? value === line : value === claim.option) ? 'font-semibold text-ink' : ''}`} style={{ top: `${y(value)}%` }}>
+            {name}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}

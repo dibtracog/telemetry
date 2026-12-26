@@ -1,0 +1,50 @@
+import type { ButtonHTMLAttributes } from 'react';
+
+export const LOOKS = {
+  main: 'inline-flex min-h-11 items-center rounded-lg bg-ink px-5 py-2 text-[15px] font-medium text-canvas transition-opacity hover:opacity-85',
+  plain: 'inline-flex min-h-11 items-center rounded-lg border border-edge bg-raised px-4 py-2 text-[15px] transition-colors hover:bg-well',
+  quiet: '-mx-2.5 inline-flex min-h-11 items-center rounded-lg px-2.5 text-left text-[15px] text-quiet transition-colors hover:bg-well hover:text-ink',
+  /** A value that can be clicked. Its colour is up to where it stands. */
+  value: '-mx-2.5 inline-flex min-h-11 items-center rounded-lg px-2.5 text-left transition-colors hover:bg-well',
+};
+
+/** A mouse click leaves no focus ring behind that later keys would contradict. */
+export function Button({ kind = 'plain', className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: keyof typeof LOOKS }) {
+  return <button type="button" onMouseDown={(event) => event.preventDefault()} className={`cursor-pointer disabled:cursor-default disabled:opacity-50 ${LOOKS[kind]} ${className}`} {...rest} />;
+}
+
+export const chip = (on: boolean): string => `min-h-11 min-w-11 cursor-pointer rounded-lg border px-3.5 py-1.5 text-[15px] leading-tight transition-colors ${on ? 'border-ink bg-well' : 'border-edge bg-raised text-quiet hover:text-ink'}`;
+
+/** One choice out of a few, always visible. */
+export function Choice<T extends string>({ label, options, value, onChange }: { label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (value: T) => void }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+      {options.map(([id, words]) => (
+        <button key={id} type="button" role="radio" aria-checked={value === id} onClick={() => onChange(id)} className={chip(value === id)}>
+          {words}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export const FIELD = 'w-full rounded-lg border border-edge bg-raised px-3.5 py-2.5 transition-colors placeholder:text-quiet focus:border-ink focus:outline-none';
+
+/** Reads what a person would type: 1,000 and 7.5 and 7,5 all work. */
+export function readNumber(text: string): number | null {
+  const plain = text.trim().replace(/,(?=\d{3}(\D|$))/g, '').replace(',', '.');
+  return /^-?(\d+\.?\d*|\.\d+)$/.test(plain) ? Number(plain) : null;
+}
+
+export type Sent = { ok: boolean; status: number; data: unknown; problem: string };
+
+/** Talks to the app itself. A problem is always something that can be shown as it is. */
+export async function post(url: string, body: unknown): Promise<Sent> {
+  try {
+    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data: unknown = await response.json();
+    return { ok: response.ok, status: response.status, data, problem: response.ok ? '' : ((data as { error?: string }).error ?? 'Something went wrong.') };
+  } catch {
+    return { ok: false, status: 0, data: null, problem: "That didn't work. Check that the app is still running, then try again." };
+  }
+}

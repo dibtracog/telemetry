@@ -11,7 +11,9 @@ const port = option('--port') ?? PORT;
 const env = { ...process.env, NEXT_TELEMETRY_DISABLED: '1' };
 if (option('--data')) env.TELEMETRY_DATA = resolve(root, option('--data'));
 
-const next = (...args) => spawnSync(process.execPath, [join(root, 'node_modules/next/dist/bin/next'), ...args], { cwd: root, env, stdio: 'inherit' }).status ?? 1;
+// Started from the desktop there is no terminal, and Windows would open an empty one for it.
+const windowsHide = !process.stdout.isTTY;
+const next = (...args) => spawnSync(process.execPath, [join(root, 'node_modules/next/dist/bin/next'), ...args], { cwd: root, env, stdio: 'inherit', windowsHide }).status ?? 1;
 
 if (mode === 'start') {
   // Building underneath a running app would break it, so look first.
@@ -28,7 +30,7 @@ if (mode === 'start') {
   const { serve } = await import('./server.mjs');
   await serve(Number(port), rest.includes('--desktop'), async () => {
     if (buildIsCurrent()) return;
-    const child = spawn(process.execPath, [join(root, 'node_modules/next/dist/bin/next'), 'build'], { cwd: root, env, stdio: 'inherit', windowsHide: !process.stdout.isTTY });
+    const child = spawn(process.execPath, [join(root, 'node_modules/next/dist/bin/next'), 'build'], { cwd: root, env, stdio: 'inherit', windowsHide });
     const [status] = await once(child, 'exit');
     if (status !== 0) throw Error('Could not prepare the updated build.');
   });

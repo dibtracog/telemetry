@@ -1,118 +1,161 @@
 @import 'tailwindcss';
 
+/* White is outside, black is inside a theory. There is no light or dark version. */
 :root {
   color-scheme: light;
-  --canvas: #ffffff;
-  --well: #f1f1f4;
-  --ink: #111114;
-  --quiet: #5b5c66;
-  --edge: #c6c7d0;
-  /* Blue is the app: its calls, its lines, its links. */
-  --app: #2136e4;
-  --app-ink: #2136e4;
-  --on-app: #ffffff;
-  /* Orange is you: your results, your answers, your buttons. The two are never swapped. */
-  --you: #ff5c1c;
-  --you-ink: #bd3a00;
-  --on-you: #170a03;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --canvas: #0d0d10;
-    --well: #1b1b21;
-    --ink: #f4f4f6;
-    --quiet: #a3a4af;
-    --edge: #44454f;
-    --app: #2c41ee;
-    --app-ink: #93a0ff;
-    --you: #ff6a2e;
-    --you-ink: #ff8a5a;
-  }
+  --ink: #000000;
+  --paper: #ffffff;
+  --soft: #6b6b6b;
 }
 
 @theme inline {
-  --color-canvas: var(--canvas);
-  --color-well: var(--well);
   --color-ink: var(--ink);
-  --color-quiet: var(--quiet);
-  --color-edge: var(--edge);
-  --color-app: var(--app);
-  --color-app-ink: var(--app-ink);
-  --color-on-app: var(--on-app);
-  --color-you: var(--you);
-  --color-you-ink: var(--you-ink);
-  --color-on-you: var(--on-you);
-  --font-dial: Bahnschrift, 'DIN Condensed', 'Arial Narrow', 'Segoe UI', sans-serif;
-  --font-text: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --color-paper: var(--paper);
+  --color-soft: var(--soft);
 }
 
 body {
-  background: var(--canvas);
+  background: var(--paper);
   color: var(--ink);
-  font-family: var(--font-text);
-  font-size: 16px;
-  line-height: 1.5;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 20px;
+  line-height: 1.45;
+  /* Pulling something sideways must never turn into the browser's own Back. */
+  overscroll-behavior: none;
+}
+
+body:has(.inside) {
+  background: #000000;
+}
+
+.inside {
+  color-scheme: dark;
+  --ink: #ffffff;
+  --paper: #000000;
+  --soft: #a6a6a6;
 }
 
 @layer base {
   :focus-visible {
-    outline: 3px solid var(--ink);
-    outline-offset: 3px;
+    outline: 4px solid var(--ink);
+    outline-offset: 6px;
+    border-radius: 12px;
   }
 
-  .bg-app :focus-visible {
-    outline-color: var(--on-app);
+  /* Chrome draws its own thin box around anything drawn that is clicked. */
+  svg :focus:not(:focus-visible) {
+    outline: none;
   }
 
-  .bg-you :focus-visible {
-    outline-color: var(--on-you);
+  ::selection {
+    background: #ff4b33;
+    color: #000000;
   }
 }
 
 @layer components {
-  /* The big voice: tall, narrow and heavy. */
-  .loud {
-    font-family: var(--font-dial);
-    font-stretch: 75%;
+  /* One scene fills the window. */
+  .scene {
+    position: relative;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--paper);
+    color: var(--ink);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .scene svg text {
+    font-family: Arial, Helvetica, sans-serif;
+    pointer-events: none;
+  }
+
+  .tap {
+    cursor: pointer;
+  }
+
+  .tap .press {
+    transition: transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .tap:hover .press {
+    transform: scale(1.05);
+  }
+
+  .tap:active .press {
+    transform: scale(0.96);
+  }
+
+  .tap[aria-disabled='true'] {
+    cursor: default;
+    opacity: 0.35;
+  }
+
+  .grab {
+    cursor: grab;
+  }
+
+  .grab:active {
+    cursor: grabbing;
+  }
+
+  /* Only the pull handle of the bubble being touched shows. */
+  .handle {
+    opacity: 0;
+    transition: opacity 160ms;
+  }
+
+  .grab:hover .handle,
+  .grab:focus-visible .handle,
+  .handle.on {
+    opacity: 1;
+  }
+
+  .field {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: center;
+    outline: none;
+    caret-color: #ff4b33;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .field::placeholder {
+    color: currentColor;
+    opacity: 0.5;
+  }
+
+  .field:focus-visible {
+    outline: none;
+  }
+
+  .pill {
+    display: inline-flex;
+    min-height: 48px;
+    align-items: center;
+    border-radius: 999px;
+    padding: 0 26px;
     font-weight: 700;
-    line-height: 0.98;
-    text-wrap: balance;
-    overflow-wrap: break-word;
+    cursor: pointer;
+    background: var(--ink);
+    color: var(--paper);
   }
 
-  .gutter {
-    padding-inline: clamp(16px, 4.5vw, 64px);
+  .pill.line {
+    background: transparent;
+    color: var(--ink);
+    box-shadow: inset 0 0 0 3px var(--ink);
   }
-}
-
-/* Key hints only help where there is a keyboard. */
-@media (hover: none) {
-  .keys {
-    display: none;
-  }
-}
-
-/* The one big moment: the winner takes the ground, and your result lands. */
-@keyframes take {
-  from {
-    flex-grow: var(--from);
-  }
-}
-
-.take {
-  animation: take 450ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-@keyframes land {
-  from {
-    top: var(--from);
-  }
-}
-
-.land {
-  animation: land 450ms cubic-bezier(0.2, 0.7, 0.2, 1) 200ms backwards;
 }
 
 @keyframes appear {
@@ -122,7 +165,69 @@ body {
 }
 
 .appear {
-  animation: appear 150ms ease-out 450ms backwards;
+  animation: appear 220ms ease-out backwards;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+.pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pop 380ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+}
+
+/* My call cracks when you pull past it. */
+@keyframes crack {
+  40% {
+    transform: scale(1.06) rotate(3deg);
+    opacity: 0.4;
+  }
+}
+
+.crack {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: crack 300ms ease-out;
+}
+
+/* The black circle between outside and inside. */
+@keyframes cover {
+  from {
+    clip-path: circle(0 at var(--x) var(--y));
+  }
+  to {
+    clip-path: circle(150vmax at var(--x) var(--y));
+  }
+}
+
+@keyframes reveal {
+  from {
+    clip-path: circle(150vmax at var(--x) var(--y));
+  }
+  to {
+    clip-path: circle(0 at var(--x) var(--y));
+  }
+}
+
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #000000;
+  pointer-events: none;
+}
+
+.veil.cover {
+  animation: cover 450ms cubic-bezier(0.6, 0, 0.7, 0.4) forwards;
+}
+
+.veil.reveal {
+  animation: reveal 350ms cubic-bezier(0.3, 0.6, 0.4, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -132,4 +237,10 @@ body {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* A whole tree stays rooted when it is touched. */
+.tap.still:hover .press,
+.tap.still:active .press {
+  transform: none;
 }

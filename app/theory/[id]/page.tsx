@@ -1,21 +1,17 @@
-import { notFound } from 'next/navigation';
-import { theoryMap } from '../../../db/insights.ts';
+import { notFound, redirect } from 'next/navigation';
 import { appDatabase } from '../../../db/open.ts';
+import { insideView } from '../../../db/picture.ts';
 import { findTheory } from '../../../db/theories.ts';
-import { theoryPage } from '../../../db/visits.ts';
-import { Screen } from '../../components/Bar.tsx';
-import { Theory } from '../../components/Theory.tsx';
+import { Bubbles } from '../../components/Bubbles.tsx';
 
 export const dynamic = 'force-dynamic';
 
-export default async function TheoryDetails({ params }: { params: Promise<{ id: string }> }) {
+export default async function InsidePage({ params }: { params: Promise<{ id: string }> }) {
   const db = appDatabase();
   const theory = findTheory(db, (await params).id);
   if (!theory) notFound();
-  const map = theoryMap(db, theory.id);
-  return (
-    <Screen here={theory.pace === 'daily' ? '/' : `/play/${theory.id}`}>
-      <Theory page={theoryPage(db, theory.id)} map={map} />
-    </Screen>
-  );
+  const view = insideView(db, theory);
+  // There is no call until the missed days are filled in or skipped.
+  if (view.mode === 'missing') redirect('/today');
+  return <Bubbles key={theory.id} view={view} />;
 }

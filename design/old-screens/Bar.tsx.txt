@@ -1,0 +1,41 @@
+import Link from 'next/link';
+import { appDatabase } from '../../db/open.ts';
+import { activeTheories, stoppedTheories } from '../../db/theories.ts';
+
+/** The only way around: one quiet row at the top. Your theories on the left, looking after them on the right. */
+function Bar({ here }: { here: string }) {
+  const db = appDatabase();
+  const own = [...(activeTheories(db, 'daily').length ? [['/', 'Today']] : []), ...activeTheories(db, 'each_time').map((t) => [`/play/${t.id}`, t.name])];
+  const any = own.length > 0 || stoppedTheories(db).length > 0;
+  const link = ([href, name]: string[], className = 'flex') => (
+    <Link key={href} href={href} prefetch={false} aria-current={href === here ? 'page' : undefined} className={`${className} min-h-9 max-w-52 shrink-0 items-center rounded-lg px-3 transition-colors ${href === here ? 'bg-well text-ink' : 'text-quiet hover:text-ink'}`}>
+      <span className="truncate">{name}</span>
+    </Link>
+  );
+  return (
+    <header className="gutter flex min-h-16 items-center gap-x-2 text-[15px] whitespace-nowrap sm:gap-x-4">
+      <Link href="/" prefetch={false} aria-label="Telemetry, home" className="title flex min-h-11 shrink-0 items-center gap-2 text-[19px]">
+        <svg viewBox="0 0 20 20" className="size-5" aria-hidden="true">
+          <path d="M2 14.5h16" className="stroke-app" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="12.5" cy="7" r="3" className="fill-you" />
+        </svg>
+        <span className="hidden sm:inline">Telemetry</span>
+      </Link>
+      <nav aria-label="Theories" className="flex min-w-0 grow gap-x-1 overflow-x-auto p-1">
+        {own.map((o) => link(o))}
+      </nav>
+      {/* Outside the row that scrolls, so they are always in sight. On a phone, Manage has the way to a new theory. */}
+      {link(['/add', 'New theory'], any ? 'hidden sm:flex' : 'flex')}
+      {any && link(['/manage', 'Manage'])}
+    </header>
+  );
+}
+
+export function Screen({ here, children }: { here: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <Bar here={here} />
+      <main className="rise flex min-w-0 grow flex-col">{children}</main>
+    </div>
+  );
+}

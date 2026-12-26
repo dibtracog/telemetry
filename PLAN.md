@@ -20,7 +20,7 @@ You enter things once and never choose between the two. A connection isn't proof
 
 **Rules every decision follows**
 
-1. The prediction is the biggest thing on screen. Data stays out of the way until you go looking.
+1. The prediction is the biggest thing on screen, without shouting. Data stays out of the way until you go looking.
 2. A daily visit takes about 10 seconds for one target and two clues.
 3. It works for any topic. Nothing in the code knows about sleep, exercise or attendance.
 4. It always picks a side, and always says how sure it is.
@@ -65,43 +65,42 @@ You enter things once and never choose between the two. A connection isn't proof
 
 ### The daily visit
 
-During the day, the card shows the call you are trying to beat. When your day is done, you press Enter to settle it. After 4 am, the card asks for the result by itself.
+During the day, the bubble in the middle shows the call you are trying to beat. When your day is done, you press "Day done". After 4 am, the app asks for the day before by itself.
 
 You answer first, and the reward comes last. One visit covers all your daily theories.
 
-1. **Settle.** "Exercise: how many minutes?" You type 30. The old call is hidden at this point, so it can't nudge what you enter.
-2. **Clues.** "Were you tired this evening?" You press Y.
-3. **Reveal.** Your 30 rises past the line at 10. "You beat me. I was 79% sure you wouldn't reach 10."
-4. **New call.** "You won't even reach 10 minutes tomorrow. Being tired usually means 18 fewer minutes."
+1. **Result.** Pull the white bubble to 30 minutes, or type it. The app's call is a dotted ring, and it cracks when you pull past it.
+2. **Clues.** Swipe the card right for yes and it is stapled to the day. Swipe left for no and it lands in the bin. A "no" is kept as an answer too.
+3. **The tree.** Today's leaves open, one for each answer.
+4. **New call.** Black grows out of the trunk, and tomorrow's call is in the middle: "<10, 78%".
 
 ### Screens
 
-There is one home screen. Everything else is zooming in.
+White is outside, where theories grow. Black is inside one theory. With one theory the app opens inside it. With more, it opens on the forest.
 
-| Level | Shows | You can |
+| Screen | Shows | You can |
 |---|---|---|
-| **Today** | The call as a split screen, one target at a time. Once you're done, it rests on tomorrow's call | Answer, skip, move between calls |
-| **Map** | Clues on the left, targets on the right, links drawn between them. Daily theories switch between "What drives the next day" and "What goes together". Your answers are listed below | Change a clue and watch the calls change. A banner says "What if: nothing is saved". Correct an answer |
-| **Target** | Every result against its call, the track record, how the three methods voted, what it's linked to, and what changed | Step through past calls |
+| **Forest** | One tree for each theory, as big as it is old | Open a theory, plant a new one, answer today |
+| **Tree** | A branch for each clue, a leaf for each answer. Hollow leaves become solid once the link is proven | Drag through every day it has lived |
+| **Inside** | The call, with the clues around it. Proven clues are joined to it | Pull a clue to ask "what if". Nothing is saved |
+| **One link** | Every day as a dot, split by that clue, for the next day and the same day | Switch between the two |
+| **Every day so far** | Each result against its call, the track record, and in words why the app thinks so | Step through past days and correct an answer |
+| **Change a theory** | The same bubbles, now open for changes. The pencil leads here | Rename, add, remove, put back, pause or delete |
+| **Your data** | Save and restore | Save everything or a table, and see what a file would change before it does |
 
-**Manage** is always at the top right. It lists every theory, running or stopped, with everything you can change:
-
-- **Theory:** rename, stop, start again, or delete.
-- **Targets and clues:** add, edit or remove. Editing changes the name, the question, the option names and what counts as a win. A removed one keeps its answers and can be put back.
+- Removed clues and targets keep their answers and can be put back.
 - **Deleting a theory** is the only thing that can't be undone in the app. It says how much goes, keeps any answers another theory uses, and makes a backup just before.
 
 ### Starting out
 
-The first launch asks for one thing to predict. There are two ways to add it:
+The first launch shows an empty ground and a seed. There are two ways to plant a theory:
 
-- **By hand:** name the target, confirm the suggested answer type ("how many" suggests a number, "did I" suggests yes/no), say what counts as a win, and add clues. The card then asks for the first real result, so nothing is typed twice.
-- **With your AI:** copy the prompt in section 7, paste back the reply, and check the preview.
-
-Setup shows what your choices will cost, such as "about 12 seconds a day", and when to expect the first links.
+- **By hand:** type what to predict in the white bubble, confirm the suggested way to answer ("how many" suggests a number, "did I" suggests yes/no), and say which way is better if you like. Clues go in the bubbles around it.
+- **With your AI:** copy the prompt in section 7 and paste back the reply. It fills in the same bubbles, so you can check and change everything before planting.
 
 ### When a call is shown
 
-A call is shown straight away, so you can try to beat it. It is hidden while you enter the result.
+A call is shown straight away, so you can try to beat it. While you set a number or pick an option, it stays visible as a dotted ring. On yes/no cards it is not shown.
 
 ### Awkward cases
 
@@ -117,49 +116,50 @@ A call is shown straight away, so you can try to beat it. It is hidden while you
 
 ## 4. The look
 
-**One idea: the ground.** Every call splits the screen in two. The app claims one side in blue, and the other side is yours to take. The surer it is, the more ground it holds. For numbers, the line to beat is where the two sides meet, and your past results sit as dots on either side of it.
+**Pictures before words.** Bubbles, trees, cards and dots show what is going on. Words are for names, numbers and whatever you go looking for.
 
-**Blue is the app, orange is you.** Its calls, lines and links are blue. Your results, answers and buttons are orange. The two are never swapped.
+**White is outside, black is inside.** The forest, the trees and your data are white. Everything about one theory is black. Going in, the black grows out of the trunk.
 
-**The reveal.** Your dot lands, and the winner takes most of the screen:
+**Hollow means not proven.** This holds everywhere: hollow leaves, hollow bubbles, outlined numbers. A dotted line means no link yet, a thin line means maybe, and a solid neck between two bubbles means a proven link.
 
-- **Called it:** blue.
-- **You beat me:** orange.
-- **I was wrong:** neither. The screen turns to plain ink.
+**Size means amount.** A bubble grows with its number, and its area follows the amount.
 
-| Role | Light | Dark |
-|---|---|---|
-| Background | `#FFFFFF` | `#0D0D10` |
-| Text | `#111114` | `#F4F4F6` |
-| Quiet text | `#5B5C66` | `#A3A4AF` |
-| Borders | `#C6C7D0` | `#44454F` |
-| **The app** | `#2136E4` | `#2C41EE` |
-| **You** | `#FF5C1C` | `#FF6A2E` |
+**One colour for each clue**, the same on its leaves, bubble, card and dots. The target is white inside and black outside.
 
-**Type:** Bahnschrift, narrow and heavy, for calls and numbers. Segoe UI Variable for everything else. Both come with Windows, so nothing is downloaded.
-
-**Layout:** full width, square corners, no cards and no shadows. It also fits a phone-sized window.
-
-**Motion:** the reveal is the one big moment, and takes about 0.6 seconds. If Windows is set to reduce motion, nothing moves.
-
-**Yes/no and pick-one targets** have no line. The app holds the ground of the option it picked, and the others share the rest.
-
-**Theory map:** the size is written on the link. Dotted means no link yet, thin means Maybe, solid means a link.
-
-**Keyboard**
-
-| Key | Does |
+| Clue | Colour |
 |---|---|
-| Y / N | Yes or no |
-| 1-6 | Pick an option |
-| ← / → | Move between calls |
-| Enter | Confirm, or move on |
-| S | Skip |
-| Esc | Zoom out |
+| 1st | `#FF4B33` red |
+| 2nd | `#3F9DFF` blue |
+| 3rd | `#22B56B` green |
+| 4th | `#FFC62E` yellow |
+| 5th | `#FF8FD0` pink |
 
-Everything also works with a mouse, and the active keys are shown at the bottom.
+A clue keeps its colour when others are added or removed. Colour is never the only sign: every bubble and branch also has its name.
+
+**Type:** Arial, large. Nothing is ever smaller than 18 pixels, and the main number is at least 100.
+
+**Layout:** each screen is one drawing that fills the window, checked at 1024×640, 1440×900, 1536×730 and 1920×1080. It is made for a laptop, not a phone. Windows' light or dark setting changes nothing.
+
+**Motion** shows what happened and never makes you wait: any key or click skips to the end. If Windows is set to reduce motion, everything jumps straight to where it ends.
+
+**Mouse and keys**
+
+| Do this | With a mouse or trackpad | With keys |
+|---|---|---|
+| Set a number | Pull the bubble | Type it, or ↑ ↓ |
+| Yes or no | Drag the card right or left | → or Y, ← or N |
+| Pick one | Click | 1 to 6 |
+| Confirm, or go on | The tick or arrow button | Enter |
+| Skip | "Skip" | S |
+| Back | The round arrow | Esc, or Backspace when nothing is typed |
+| Between targets | Click it | ← → |
+| Through time | Drag the handle | ← → |
+
+Tab reaches everything else. Every drawing has a spoken name, and the full sentence of the call is there for screen readers.
 
 **Never:** streaks, badges, points, confetti, greetings, motivational quotes, sidebars, grids of widgets, or separate chart legends.
+
+The pictures and the full plan behind this are in `design/UI-PLAN.md`.
 
 ## 5. The prediction engine
 
@@ -320,10 +320,10 @@ The app checks the reply for shape, limits, lengths and placeholders before show
 | Part | Choice | Why |
 |---|---|---|
 | App | Next.js, React, TypeScript | One project and one command |
-| Styling | Tailwind, with the colours above as variables | Light and dark change in one place |
+| Styling | Tailwind for the page itself | The rest is drawn |
 | Data | One SQLite file, using Node's built-in support | No database library to install |
 | Tests | Node's built-in test runner | No test library to install |
-| Line, map and charts | Hand-written SVG | They are simple shapes |
+| Every screen | Hand-written SVG | Bubbles, trees and dots are simple shapes |
 
 Node 24.22.3 on this laptop runs TypeScript tests and uses SQLite with nothing extra installed. Next.js 16.5.3, Tailwind 4.3.5 and TypeScript 7.1.2 work together (checked in step 2).
 
@@ -344,6 +344,8 @@ Telemetry/
   engine/tests/  tests and fake users
   db/            tables, reading, writing, backups
   app/           screens
+  app/tests/     tests for the drawing maths
+  design/        pictures and plan of the screens
   scripts/       start, stop, restore, desktop shortcut
   data/          telemetry.db and backups (never in git)
 ```
@@ -511,7 +513,7 @@ The copy button, the paste box, the checks and the preview.
 
 ### Step 6: Shifts and polish
 
-Habit and link shifts, the new look in section 4 on every screen, and the test game taken out.
+Habit and link shifts, a new look on every screen, and the test game taken out.
 
 **Check:** fake users who never change trigger a false shift in fewer than 1 in 10 runs of 200 days.
 

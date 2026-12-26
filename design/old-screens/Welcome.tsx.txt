@@ -1,0 +1,21 @@
+import Link from 'next/link';
+import { LOOKS } from './controls.tsx';
+
+/** The very first screen: what this is, and two short ways in. */
+export function Welcome() {
+  return (
+    <section className="column flex grow flex-col items-start justify-center gap-6 pt-8 pb-[14vh]">
+      <h1 className="title text-[clamp(34px,5.4vw,52px)]">Tell me one thing. I'll predict it.</h1>
+      <p className="max-w-[56ch] text-[17px] text-quiet">Exercise, spending, sleep, exam results: anything you can answer in a few seconds. I make a call, you try to beat it, and I work out what drives you.</p>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <Link prefetch={false} href="/add?by=hand" className={LOOKS.main}>
+          Choose what to predict
+        </Link>
+        <Link prefetch={false} href="/add" className="link flex min-h-11 items-center">
+          Not sure? Work it out with your AI
+        </Link>
+      </div>
+      <p className="text-[14px] text-quiet">Everything stays on this laptop.</p>
+    </section>
+  );
+}
