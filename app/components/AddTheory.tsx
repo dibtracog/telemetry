@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import type { NewClue, NewTheory } from '../../db/theories.ts';
-import { Button, Choice } from './controls.tsx';
+import { AiSetup } from './AiSetup.tsx';
+import { Button, chip, Choice, post } from './controls.tsx';
 import { blank, QuestionFields, toQuestion, type Draft } from './questions.tsx';
 
 type Named = { id: number; name: string };
@@ -11,7 +12,8 @@ const MOST = { targets: 3, clues: 5 };
 /** Seconds one answer takes, roughly. */
 const EACH = 4;
 
-export function AddTheory({ shared, stopped }: { shared: Named[]; stopped: Named[] }) {
+export function AddTheory({ byHand, prompt, shared, stopped }: { byHand: boolean; prompt: string; shared: Named[]; stopped: Named[] }) {
+  const [way, setWay] = useState<'ai' | 'hand'>(byHand ? 'hand' : 'ai');
   const [targets, setTargets] = useState<Draft[]>([blank('number')]);
   const [clues, setClues] = useState<Draft[]>([blank('yes_no'), blank('yes_no')]);
   const [reused, setReused] = useState<number[]>([]);
@@ -28,38 +30,41 @@ export function AddTheory({ shared, stopped }: { shared: Named[]; stopped: Named
   const clueCount = named(clues).length + reuse.length + crossing.length;
   const fresh = named(targets).length + named(clues).length;
 
-  const create = async (): Promise<void> => {
+  const save = async (plan: NewTheory): Promise<void> => {
     setBusy(true);
-    setProblem('');
+    const sent = await post('/api/theories', { change: 'create', plan });
+    if (sent.ok) return window.location.assign(plan.pace === 'daily' ? '/' : `/play/${(sent.data as { id: number }).id}`);
+    setProblem(sent.problem);
+    setBusy(false);
+  };
+
+  const create = (): Promise<void> => {
     const kept = targets.filter((d) => d.name.trim());
     const plan: NewTheory = {
       pace,
       targets: kept.map(toQuestion),
       clues: [...named(clues).map(({ win: _, ...d }) => toQuestion({ ...d, win: 'none' })), ...reuse.map((existing): NewClue => ({ existing })), ...crossing.map((i): NewClue => ({ target: kept.indexOf(targets[i]) }))],
     };
-    try {
-      const response = await fetch('/api/theories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ change: 'create', plan }) });
-      const data = (await response.json()) as { id?: number; error?: string };
-      if (response.ok) return window.location.assign(pace === 'daily' ? '/' : `/play/${data.id}`);
-      setProblem(data.error ?? 'Something went wrong.');
-    } catch {
-      setProblem("That wasn't saved. Check that the app is still running, then try again.");
-    }
-    setBusy(false);
+    return save(plan);
   };
 
-  const chip = (on: boolean): string => `rounded border px-3 py-1.5 text-[15px] cursor-pointer ${on ? 'border-you bg-you text-on-you' : 'border-edge bg-well text-ink hover:border-you'}`;
   return (
-    <div className="w-full max-w-[560px]">
+    <>
+      <section className="gutter border-t border-edge bg-app pt-10 pb-6 text-on-app sm:pt-16">
+        <h1 className="loud text-[clamp(44px,8vw,112px)]">What should I predict?</h1>
+      </section>
+      <div className="gutter w-full max-w-[860px] space-y-10 py-8">
+        <Choice label="How to set it up" options={[['ai', 'With your AI'], ['hand', 'By hand']] as const} value={way} onChange={setWay} />
+        {way === 'ai' && <AiSetup prompt={prompt} busy={busy} onCreate={(plan) => void save(plan)} />}
       <form
-        className="rounded-lg border border-edge/50 bg-card px-6 py-7 sm:px-10 sm:py-9"
+        hidden={way !== 'hand'}
         onSubmit={(event) => {
           event.preventDefault();
           if (!busy) void create();
         }}
       >
-        <h1 className="font-dial text-[34px] leading-[1.1] sm:text-[40px]">What should I predict?</h1>
-        <div className="mt-6 space-y-6">
+        <h2 className="loud text-[30px]">Name it</h2>
+        <div className="mt-3 space-y-6">
           {targets.map((d, i) => (
             <QuestionFields key={i} target label={i ? `Target ${i + 1}` : 'What to predict'} placeholder={['Exercise', 'Study', 'Spending'][i]} draft={d} onChange={(next) => setTargets(change(targets, i, next))} />
           ))}
@@ -70,12 +75,12 @@ export function AddTheory({ shared, stopped }: { shared: Named[]; stopped: Named
           )}
         </div>
 
-        <h2 className="mt-10 font-dial text-[24px]">How often does it happen?</h2>
+        <h2 className="loud mt-10 text-[30px]">How often does it happen?</h2>
         <div className="mt-3">
           <Choice label="How often it happens" options={[['daily', 'Every day'], ['each_time', 'Now and then, like a class or a match']] as const} value={pace} onChange={setPace} />
         </div>
 
-        <h2 className="mt-10 font-dial text-[24px]">What might explain it?</h2>
+        <h2 className="loud mt-10 text-[30px]">What might explain it?</h2>
         <p className="mt-1 text-quiet">{pace === 'daily' ? "Clues you'd know the evening before. Two is a good start." : "Things you know before the result. I'll ask for them first, then make my call. Two is a good start."}</p>
         <div className="mt-4 space-y-6">
           {((pace === 'daily' && shared.length > 0) || named(targets).length > 1) && (
@@ -107,30 +112,33 @@ export function AddTheory({ shared, stopped }: { shared: Named[]; stopped: Named
         </div>
 
         {fresh > 0 && (
-          <p className="mt-10 border-t border-edge/40 pt-5 text-quiet">
+          <p className="mt-10 border-t border-edge pt-5 text-quiet">
             About {fresh * EACH} {reuse.length ? 'more ' : ''}seconds {pace === 'daily' ? 'a day' : 'each time'}. {clueCount > 0 && (pace === 'daily' ? 'A strong link usually shows after 3 to 6 weeks.' : 'A strong link usually shows after 25 to 45 entries.')}
           </p>
         )}
-        <p role="alert" className="mt-4 min-h-6">
-          {problem}
-        </p>
-        <Button kind="main" type="submit" className="mt-2" disabled={busy || !named(targets).length}>
-          Create theory
+        <Button kind="main" type="submit" className="mt-6" disabled={busy || !named(targets).length}>
+          Start this theory
         </Button>
       </form>
+      {problem && (
+        <p role="alert" className="bg-ink px-4 py-3 text-canvas">
+          {problem}
+        </p>
+      )}
       {stopped.length > 0 && (
-        <p className="mt-4 text-center text-[15px] text-quiet">
+        <p className="border-t border-edge pt-5 text-[15px] text-quiet">
           Stopped:{' '}
           {stopped.map((t, i) => (
             <span key={t.id}>
               {i > 0 && ', '}
-              <Link href={`/theory/${t.id}`} className="underline underline-offset-4">
+              <Link prefetch={false} href={`/theory/${t.id}`} className="underline underline-offset-4">
                 {t.name}
               </Link>
             </span>
           ))}
         </p>
       )}
-    </div>
+      </div>
+    </>
   );
 }

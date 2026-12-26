@@ -31,8 +31,9 @@ function toQuestion(row: QuestionRow): AskedQuestion {
   };
 }
 
+/** An early test game with the pace "quick" may still be in the data. It is kept, but the app no longer opens it. */
 export function loadTheory(db: DatabaseSync, id: number): Theory {
-  const theory = db.prepare('SELECT id, name, pace, created_at AS created FROM theories WHERE id = ?').get(id) as { id: number; name: string; pace: Pace; created: string } | undefined;
+  const theory = db.prepare("SELECT id, name, pace, created_at AS created FROM theories WHERE id = ? AND pace != 'quick'").get(id) as { id: number; name: string; pace: Pace; created: string } | undefined;
   if (!theory) throw new RangeError(`There is no theory ${id}.`);
   const rows = db
     .prepare('SELECT q.*, tq.role, tq.removed_at FROM theory_questions tq JOIN questions q ON q.id = tq.question_id WHERE tq.theory_id = ? ORDER BY tq.position')
@@ -43,22 +44,6 @@ export function loadTheory(db: DatabaseSync, id: number): Theory {
     clues: rows.filter((r) => r.role === 'clue' && !r.removed_at).map(toQuestion),
     oldClues: rows.filter((r) => r.role === 'clue' && r.removed_at).map(toQuestion),
   };
-}
-
-/** The ready-made theory that means nobody starts with a blank slate. */
-export function leftRightTheory(db: DatabaseSync): Theory {
-  const found = db.prepare("SELECT id FROM theories WHERE pace = 'quick' AND archived_at IS NULL ORDER BY id LIMIT 1").get() as { id: number } | undefined;
-  if (found) return loadTheory(db, found.id);
-  const id = together(db, () => {
-    const now = new Date().toISOString();
-    const theory = db.prepare("INSERT INTO theories (name, pace, created_at) VALUES ('Left or right', 'quick', ?)").run(now).lastInsertRowid;
-    const question = db
-      .prepare("INSERT INTO questions (name, wording, type, options, created_at) VALUES ('Left or right', 'Left or right?', 'pick_one', ?, ?)")
-      .run(JSON.stringify(['left', 'right']), now).lastInsertRowid;
-    db.prepare("INSERT INTO theory_questions (theory_id, question_id, role, position) VALUES (?, ?, 'target', 0)").run(theory, question);
-    return Number(theory);
-  });
-  return loadTheory(db, id);
 }
 
 export type SavedCall = Call & { sentence: string; wording: string };
@@ -120,10 +105,10 @@ export function activeTheories(db: DatabaseSync, pace: Pace): Theory[] {
 export const MAX_TARGETS = 3;
 export const MAX_CLUES = 5;
 
-export type NewQuestion = { name: string; type: Question['type']; unit?: string; options?: string[]; win?: Question['win'] };
+export type NewQuestion = { name: string; type: Question['type']; unit?: string; options?: string[]; win?: Question['win']; /** Your AI may word the question and the calls itself. */ question?: string; sayings?: Question['sayings'] };
 /** A clue is new, one you already answer, or one of this theory's own targets. */
 export type NewClue = NewQuestion | { existing: number } | { target: number };
-export type NewTheory = { pace: 'daily' | 'each_time'; targets: NewQuestion[]; clues: NewClue[] };
+export type NewTheory = { name?: string; pace: 'daily' | 'each_time'; targets: NewQuestion[]; clues: NewClue[] };
 
 /** Something the person can fix. The message is shown to them as it is. */
 export class Refused extends RangeError {}
@@ -131,13 +116,36 @@ export class Refused extends RangeError {}
 const WINS: Record<Question['type'], readonly string[]> = { number: ['higher', 'lower', 'none'], yes_no: ['yes', 'no', 'none'], pick_one: ['none'] };
 
 function text(value: unknown, what: string, longest: number): string {
-  const s = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  // Invisible characters could make a name look like something it isn't.
+  const s = typeof value === 'string' ? value.replace(/\s+/g, ' ').replace(/\p{C}/gu, '').trim() : '';
   if (!s) throw new Refused(`${what} is missing.`);
-  if (s.length > longest) throw new Refused(`${what} is too long. Keep it under ${longest} letters.`);
+  if (s.length > longest) throw new Refused(`${what} is too long. It can have ${longest} characters at most.`);
   return s;
 }
 
-function cleanQuestion(q: NewQuestion, role: 'target' | 'clue'): Required<NewQuestion> {
+/** The words each kind of target can have, and what they must contain. */
+const SAYINGS: Record<Question['type'], [string[], string]> = { number: [['under', 'over'], '{line}'], yes_no: [['yes', 'no'], ''], pick_one: [['pick'], '{option}'] };
+
+function cleanSayings(q: NewQuestion, name: string, pace: Pace): Question['sayings'] {
+  if (q.sayings === undefined || q.sayings === null) return undefined;
+  if (typeof q.sayings !== 'object') throw new Refused(`The sayings for "${name}" have the wrong shape.`);
+  const [keys, slot] = SAYINGS[q.type];
+  const given = keys.filter((key) => (q.sayings as Record<string, unknown>)[key]);
+  const clean = given.map((key): [string, string] => {
+    const what = `The "${key}" saying for "${name}"`;
+    const words = text((q.sayings as Record<string, unknown>)[key], what, 120);
+    if (slot && !words.includes(slot)) throw new Refused(`${what} must contain ${slot}.`);
+    const other = words.match(/\{[^}]*\}/g)?.find((p) => p !== slot);
+    if (other) throw new Refused(`${what} can't use ${other}.`);
+    if (/\btomorrow\b/i.test(words) !== (pace === 'daily')) throw new Refused(pace === 'daily' ? `${what} must say "tomorrow".` : `${what} must say "this time", not "tomorrow".`);
+    return [key, words];
+  });
+  return clean.length ? Object.fromEntries(clean) : undefined;
+}
+
+type CleanQuestion = Omit<Required<NewQuestion>, 'sayings'> & Pick<NewQuestion, 'sayings'>;
+
+function cleanQuestion(q: NewQuestion, role: 'target' | 'clue', pace: Pace): CleanQuestion {
   const name = text(q?.name, role === 'target' ? 'The name of what to predict' : 'The name of a clue', 40);
   if (!Object.hasOwn(WINS, q.type)) throw new Refused(`Choose how "${name}" is answered.`);
   const win = q.win ?? 'none';
@@ -149,7 +157,9 @@ function cleanQuestion(q: NewQuestion, role: 'target' | 'clue'): Required<NewQue
     if (options.length < 2 || options.length > 6) throw new Refused(`"${name}" needs 2 to 6 options.`);
     if (new Set(options.map((o) => o.toLowerCase())).size < options.length) throw new Refused(`"${name}" has the same option twice.`);
   }
-  return { name, type: q.type, unit, options, win };
+  const base = { name, type: q.type, unit, options, win };
+  const question = q.question ? text(q.question, `The question for "${name}"`, 120) : wordingFor(base);
+  return { ...base, question, sayings: role === 'target' ? cleanSayings(q, name, pace) : undefined };
 }
 
 /** How the question is put to you each time. */
@@ -158,11 +168,11 @@ export function wordingFor(q: { name: string; type: Question['type']; unit?: str
   return q.type === 'yes_no' ? `${q.name}: yes or no?` : `${q.name}: which one?`;
 }
 
-function saveQuestion(db: DatabaseSync, q: Required<NewQuestion>, now: string): number {
+function saveQuestion(db: DatabaseSync, q: CleanQuestion, now: string): number {
   return Number(
     db
-      .prepare('INSERT INTO questions (name, wording, type, unit, options, win, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(q.name, wordingFor(q), q.type, q.unit || null, q.options.length ? JSON.stringify(q.options) : null, q.win, now).lastInsertRowid,
+      .prepare('INSERT INTO questions (name, wording, type, unit, options, win, sayings, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(q.name, q.question, q.type, q.unit || null, q.options.length ? JSON.stringify(q.options) : null, q.win, q.sayings ? JSON.stringify(q.sayings) : null, now).lastInsertRowid,
   );
 }
 
@@ -189,7 +199,7 @@ function clueId(db: DatabaseSync, clue: NewClue, pace: Pace, targets: number[], 
     if (targets[clue.target] === undefined || targets.length < 2) throw new Refused('That clue is no longer available.');
     return targets[clue.target];
   }
-  return saveQuestion(db, cleanQuestion(clue, 'clue'), now);
+  return saveQuestion(db, cleanQuestion(clue, 'clue', pace), now);
 }
 
 function noTwins(db: DatabaseSync, theory: number): void {
@@ -198,7 +208,8 @@ function noTwins(db: DatabaseSync, theory: number): void {
   if (new Set(unique.values()).size < unique.size) throw new Refused('Two of these have the same name.');
 }
 
-export function createTheory(db: DatabaseSync, input: NewTheory, at = new Date()): number {
+/** alone: false when it is already part of a bigger all-or-nothing step. */
+export function createTheory(db: DatabaseSync, input: NewTheory, at = new Date(), alone = true): number {
   const now = at.toISOString();
   if (input?.pace !== 'daily' && input?.pace !== 'each_time') throw new Refused('Choose how often it happens.');
   const targets = Array.isArray(input.targets) ? input.targets : [];
@@ -206,21 +217,21 @@ export function createTheory(db: DatabaseSync, input: NewTheory, at = new Date()
   if (!targets.length) throw new Refused('Add something to predict.');
   if (targets.length > MAX_TARGETS) throw new Refused(`A theory can predict ${MAX_TARGETS} things at most.`);
   if (clues.length > MAX_CLUES) throw new Refused(`A theory can have ${MAX_CLUES} clues at most.`);
-  return together(db, () => {
-    const clean = targets.map((q) => cleanQuestion(q, 'target'));
-    const id = Number(db.prepare('INSERT INTO theories (name, pace, created_at) VALUES (?, ?, ?)').run(clean.map((q) => q.name).join(', '), input.pace, now).lastInsertRowid);
+  const save = (): number => {
+    const clean = targets.map((q) => cleanQuestion(q, 'target', input.pace));
+    const id = Number(db.prepare('INSERT INTO theories (name, pace, created_at) VALUES (?, ?, ?)').run(input.name ? text(input.name, 'The name of the theory', 60) : clean.map((q) => q.name).join(', '), input.pace, now).lastInsertRowid);
     const saved = clean.map((q) => saveQuestion(db, q, now));
     saved.forEach((q, i) => linkQuestion(db, id, q, 'target', i));
     new Set(clues.map((c) => clueId(db, c, input.pace, saved, now))).forEach((q) => linkQuestion(db, id, q, 'clue', q));
     noTwins(db, id);
     return id;
-  });
+  };
+  return alone ? together(db, save) : save();
 }
 
 export function addClue(db: DatabaseSync, theory: number, clue: NewClue, at = new Date()): void {
   together(db, () => {
     const { pace, targets, clues } = loadTheory(db, theory);
-    if (pace === 'quick') throw new Refused('Quick theories have no clues.');
     if (clues.length >= MAX_CLUES) throw new Refused(`A theory can have ${MAX_CLUES} clues at most.`);
     const id = clueId(db, clue, pace, targets.map((t) => Number(t.id)), at.toISOString());
     if (clues.some((c) => Number(c.id) === id)) throw new Refused('That clue is already in this theory.');
@@ -235,15 +246,15 @@ export function removeClue(db: DatabaseSync, theory: number, question: number): 
 
 /** Stops asking. Everything recorded stays. */
 export function setArchived(db: DatabaseSync, theory: number, archived: boolean): void {
-  if (loadTheory(db, theory).pace === 'quick') throw new Refused('Left or right always stays.');
+  loadTheory(db, theory);
   db.prepare('UPDATE theories SET archived_at = ? WHERE id = ?').run(archived ? new Date().toISOString() : null, theory);
 }
 
 /** For addresses typed by hand: undefined unless the id is a real theory's. */
 export function findTheory(db: DatabaseSync, id: string): Theory | undefined {
   if (!/^\d{1,9}$/.test(id)) return undefined;
-  return db.prepare('SELECT 1 FROM theories WHERE id = ?').get(Number(id)) ? loadTheory(db, Number(id)) : undefined;
+  return db.prepare("SELECT 1 FROM theories WHERE id = ? AND pace != 'quick'").get(Number(id)) ? loadTheory(db, Number(id)) : undefined;
 }
 
 export const stoppedTheories = (db: DatabaseSync): { id: number; name: string }[] =>
-  (db.prepare('SELECT id, name FROM theories WHERE archived_at IS NOT NULL ORDER BY id').all() as { id: number; name: string }[]).map(({ id, name }) => ({ id, name }));
+  (db.prepare("SELECT id, name FROM theories WHERE archived_at IS NOT NULL AND pace != 'quick' ORDER BY id").all() as { id: number; name: string }[]).map(({ id, name }) => ({ id, name }));

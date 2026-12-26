@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { replay } from '../../engine.ts';
 import type { Question } from '../../types.ts';
-import { exercise, leftRight, taps, tired, tiredUser, useless } from '../fakes.ts';
+import { exercise, tired, tiredUser, useless } from '../fakes.ts';
 
 /** Best of several, so other programs running at the same time don't decide the result. */
 function fastest(run: () => void): number {
@@ -27,10 +27,6 @@ test('relearning 1,000 results from scratch takes under a quarter of a second', 
     t.diagnostic(`${name}: ${ms.toFixed(0)} ms`);
     assert.ok(ms < 250);
   }
-  const quickTaps = taps(1, 1000, () => 0.5);
-  const quick = fastest(() => replay(leftRight, [], 'quick', quickTaps));
-  t.diagnostic(`left/right: ${quick.toFixed(0)} ms`);
-  assert.ok(quick < 250);
 });
 
 test('adding one answer to 1,000 and getting the next call takes under 5 ms', (t) => {

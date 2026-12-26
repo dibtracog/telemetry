@@ -2,41 +2,49 @@
 
 :root {
   color-scheme: light;
-  --canvas: #e6eee8;
-  --card: #f3f8f4;
-  --well: #d9e4dc;
-  --ink: #12231c;
-  --quiet: #466055;
-  --edge: #697e73;
-  /* You are the only colour. Nothing the app says may use it. */
-  --you: #b0124a;
-  --on-you: #f3f8f4;
+  --canvas: #ffffff;
+  --well: #f1f1f4;
+  --ink: #111114;
+  --quiet: #5b5c66;
+  --edge: #c6c7d0;
+  /* Blue is the app: its calls, its lines, its links. */
+  --app: #2136e4;
+  --app-ink: #2136e4;
+  --on-app: #ffffff;
+  /* Orange is you: your results, your answers, your buttons. The two are never swapped. */
+  --you: #ff5c1c;
+  --you-ink: #bd3a00;
+  --on-you: #170a03;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --canvas: #0e1714;
-    --card: #15211d;
-    --well: #0a110f;
-    --ink: #e4eee8;
-    --quiet: #93a99e;
-    --edge: #5f766b;
-    --you: #ff7a9c;
-    --on-you: #0e1714;
+    --canvas: #0d0d10;
+    --well: #1b1b21;
+    --ink: #f4f4f6;
+    --quiet: #a3a4af;
+    --edge: #44454f;
+    --app: #2c41ee;
+    --app-ink: #93a0ff;
+    --you: #ff6a2e;
+    --you-ink: #ff8a5a;
   }
 }
 
 @theme inline {
   --color-canvas: var(--canvas);
-  --color-card: var(--card);
   --color-well: var(--well);
   --color-ink: var(--ink);
   --color-quiet: var(--quiet);
   --color-edge: var(--edge);
+  --color-app: var(--app);
+  --color-app-ink: var(--app-ink);
+  --color-on-app: var(--on-app);
   --color-you: var(--you);
+  --color-you-ink: var(--you-ink);
   --color-on-you: var(--on-you);
-  --font-dial: Bahnschrift, 'DIN Alternate', 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+  --font-dial: Bahnschrift, 'DIN Condensed', 'Arial Narrow', 'Segoe UI', sans-serif;
   --font-text: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
 }
 
@@ -50,30 +58,61 @@ body {
 
 @layer base {
   :focus-visible {
-    outline: 2px solid var(--you);
-    outline-offset: 2px;
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+  }
+
+  .bg-app :focus-visible {
+    outline-color: var(--on-app);
+  }
+
+  .bg-you :focus-visible {
+    outline-color: var(--on-you);
   }
 }
 
-@keyframes draw {
+@layer components {
+  /* The big voice: tall, narrow and heavy. */
+  .loud {
+    font-family: var(--font-dial);
+    font-stretch: 75%;
+    font-weight: 700;
+    line-height: 0.98;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+
+  .gutter {
+    padding-inline: clamp(16px, 4.5vw, 64px);
+  }
+}
+
+/* Key hints only help where there is a keyboard. */
+@media (hover: none) {
+  .keys {
+    display: none;
+  }
+}
+
+/* The one big moment: the winner takes the ground, and your result lands. */
+@keyframes take {
   from {
-    transform: scaleX(0);
+    flex-grow: var(--from);
   }
 }
 
-.draw {
-  animation: draw 150ms ease-out;
+.take {
+  animation: take 450ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-/* The one big moment: your result leaves the line, lands, and then the verdict appears. */
-@keyframes travel {
+@keyframes land {
   from {
-    transform: translateY(var(--from));
+    top: var(--from);
   }
 }
 
-.travel {
-  animation: travel 400ms cubic-bezier(0.2, 0.7, 0.2, 1);
+.land {
+  animation: land 450ms cubic-bezier(0.2, 0.7, 0.2, 1) 200ms backwards;
 }
 
 @keyframes appear {
@@ -83,7 +122,7 @@ body {
 }
 
 .appear {
-  animation: appear 150ms ease-out 400ms backwards;
+  animation: appear 150ms ease-out 450ms backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

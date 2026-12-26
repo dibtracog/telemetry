@@ -1,8 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { cameTrue, Engine, optionName, usualCameTrue } from '../engine/engine.ts';
+import { cameTrue, type Engine, optionName, replay, usualCameTrue } from '../engine/engine.ts';
 import { trackRecord, type TrackRecord } from '../engine/honesty.ts';
-import { claimSentence, reasonSentence, revealSentence, verdict, withUnit, type Verdict } from '../engine/language.ts';
-import type { Answers, Claim, Question, Value } from '../engine/types.ts';
+import { claimSentence, dareSentence, reasonSentence, revealSentence, shiftSentence, verdict, withUnit, type Verdict } from '../engine/language.ts';
+import { allShifts } from '../engine/shifts.ts';
+import type { Answers, Claim, Question, Turn as EngineTurn, Value } from '../engine/types.ts';
 import { canStillCall, dayFrom, dayName, dayNumber, dayOf, weekdayOf } from './days.ts';
 import { together } from './open.ts';
 import { activeTheories, isPossible, loadTheory, Refused, saveAnswer, saveCall, toCall, type AskedQuestion, type SavedCall, type Theory } from './theories.ts';
@@ -31,6 +32,7 @@ export type Visit = { at: number; title: string; asks: Ask[] };
 
 export type ShownCall = {
   theory: number;
+  target: number;
   name: string;
   unit?: string;
   options?: string[];
@@ -38,9 +40,11 @@ export type ShownCall = {
   sure: number;
   sentence: string;
   reason: string;
+  /** What would prove the call wrong. */
+  dare: string;
   record: TrackRecord;
-  /** Past results that give the line its scale. */
-  range?: [number, number];
+  /** The latest results, oldest first, which give the picture its scale. */
+  results: Value[];
 };
 
 export type Reveal = {
@@ -51,7 +55,8 @@ export type Reveal = {
   /** Missing when there was no call to judge. */
   call?: { claim: Claim; sure: number; verdict: Verdict; reason: string; record: TrackRecord };
   sentence: string;
-  range?: [number, number];
+  /** The results before this one. */
+  results: Value[];
 };
 
 export type CardState = {
@@ -67,16 +72,22 @@ export type CardState = {
   /** What the calls are about, such as "Saturday 27 December". */
   about: string;
   calls: ShownCall[];
+  /** Changes in you that have only just become clear. */
+  news: string[];
 };
 
 export type Settled = { reveals: Reveal[]; state: CardState };
 
 export class Stale extends Error {}
 
-const isDaily = (theory: number | null): theory is null => theory === null;
+/** How many past results a picture shows. */
+const RECENT = 30;
+const optionsOf = (q: Question): string[] | undefined => (q.type === 'yes_no' ? ['no', 'yes'] : q.options);
+
+export const isDaily = (theory: number | null): theory is null => theory === null;
 
 /** Every answer that matters to a theory, by moment and question. */
-function history(db: DatabaseSync, theory: Theory): Map<number, Answers> {
+export function history(db: DatabaseSync, theory: Theory): Map<number, Answers> {
   const ids = [...new Set([...theory.targets, ...theory.clues].map((q) => Number(q.id)))];
   const where = theory.pace === 'daily' ? 't.theory_id IS NULL' : 't.theory_id = ?';
   const rows = db
@@ -92,7 +103,7 @@ function history(db: DatabaseSync, theory: Theory): Map<number, Answers> {
   return past;
 }
 
-const resultsOf = (past: Map<number, Answers>, id: string): { at: number; value: number }[] =>
+export const resultsOf = (past: Map<number, Answers>, id: string): { at: number; value: number }[] =>
   [...past].filter(([, a]) => typeof a[id] === 'number').map(([at, a]) => ({ at, value: a[id]! })).sort((a, b) => a.at - b.at);
 
 /** Clues that aren't results themselves, so they can be known before the results are. */
@@ -104,22 +115,25 @@ const pureClues = (theory: Theory): AskedQuestion[] => theory.clues.filter((c) =
  * entry's own clues predict its result. Results used as clues always come from
  * the moment before.
  */
-function known(theory: Theory, target: Question, past: Map<number, Answers>, at: number): { clues: Answers; weekday?: number } {
+export function known(theory: Theory, target: Question, past: Map<number, Answers>, at: number): { clues: Answers; weekday?: number } {
   const before = past.get(at - 1) ?? {};
   const own = new Set(theory.pace === 'daily' ? [] : pureClues(theory).map((c) => c.id));
   const clues = Object.fromEntries(theory.clues.filter((c) => c.id !== target.id).map((c) => [c.id, (own.has(c.id) ? past.get(at) : before)?.[c.id]]));
   return theory.pace === 'daily' ? { clues, weekday: weekdayOf(dayFrom(at)) } : { clues };
 }
 
+/** A target's history as the engine sees it: what was known, then what happened. */
+export function turnsOf(theory: Theory, target: Question, past: Map<number, Answers>): { at: number; turn: EngineTurn }[] {
+  return resultsOf(past, target.id).map(({ at, value }, i, all) => ({ at, turn: { ...known(theory, target, past, at), results: { [target.id]: value }, gapBefore: i > 0 && at !== all[i - 1].at + 1 } }));
+}
+
+export const cluesFor = (theory: Theory, target: Question): AskedQuestion[] => theory.clues.filter((c) => c.id !== target.id);
+
 /** Relearns a target from everything recorded, so corrections and changed clues need no special care. */
-function learn(theory: Theory, target: Question, past: Map<number, Answers>): { engine: Engine; last: number } {
-  const engine = new Engine(target, theory.clues.filter((c) => c.id !== target.id), theory.pace);
-  let last = NaN;
-  for (const { at, value } of resultsOf(past, target.id)) {
-    engine.add({ ...known(theory, target, past, at), results: { [target.id]: value }, gapBefore: !Number.isNaN(last) && at !== last + 1 });
-    last = at;
-  }
-  return { engine, last };
+export function learn(theory: Theory, target: Question, past: Map<number, Answers>): { engine: Engine; last: number } {
+  const turns = turnsOf(theory, target, past);
+  const engine = replay(target, cluesFor(theory, target), theory.pace, turns.map((t) => t.turn));
+  return { engine, last: turns.at(-1)?.at ?? NaN };
 }
 
 /** Makes any call this moment is still missing. Existing calls are never touched. */
@@ -172,7 +186,7 @@ function turnAt(db: DatabaseSync, theory: number | null, at: number): Turn | und
 }
 
 /** The first open moment, and the last one of any kind. */
-function edges(db: DatabaseSync, theory: number | null): { open?: Turn; last?: Turn } {
+export function edges(db: DatabaseSync, theory: number | null): { open?: Turn; last?: Turn } {
   const find = (status: string, order: string): Turn | undefined => {
     const row = db.prepare(`SELECT id, day, number, status FROM turns WHERE theory_id IS ? ${status} ORDER BY day ${order}, number ${order} LIMIT 1`).get(theory);
     return row && toTurn(row as TurnRow);
@@ -200,7 +214,7 @@ function expectedRange(values: number[]): [number, number] | undefined {
   return [low >= 0 ? 0 : low - room, high + room];
 }
 
-function asks(db: DatabaseSync, theories: Theory[], turn: Turn | undefined): Ask[] {
+export function asks(db: DatabaseSync, theories: Theory[], turn: Turn | undefined): Ask[] {
   const questions = new Map<string, { q: AskedQuestion; past: Map<number, Answers> }>();
   const loaded = theories.map((t) => ({ t, past: history(db, t) }));
   for (const { t, past } of loaded) for (const q of t.targets) questions.set(q.id, { q, past });
@@ -218,29 +232,52 @@ function asks(db: DatabaseSync, theories: Theory[], turn: Turn | undefined): Ask
     }));
 }
 
-/** The span the line is drawn on: recent results, always with the line itself inside. */
-function rangeFor(claim: Claim, results: number[], extra?: number): [number, number] | undefined {
-  if (claim.kind !== 'number') return undefined;
-  const values = [...results.slice(-30), claim.line, ...(extra === undefined ? [] : [extra])];
-  return [Math.min(...values), Math.max(...values)];
-}
-
 type CallRow = Parameters<typeof toCall>[0] & { question_id: number };
 
-function callsOn(db: DatabaseSync, theory: Theory, turn: Turn): Map<string, SavedCall> {
+export function callsOn(db: DatabaseSync, theory: Theory, turn: Turn): Map<string, SavedCall> {
   const rows = db.prepare('SELECT * FROM calls WHERE theory_id = ? AND turn_id = ?').all(theory.id, turn.id) as unknown as CallRow[];
   return new Map(rows.map((r) => [String(r.question_id), toCall(r)]));
 }
 
 /** Judged from the saved calls and the answers as they are now, so a correction is counted at once. */
-function recordOf(db: DatabaseSync, theory: Theory, target: Question): TrackRecord {
+export function recordOf(db: DatabaseSync, theory: Theory, target: Question): TrackRecord {
   const rows = db
     .prepare('SELECT c.*, a.value FROM calls c JOIN answers a ON a.turn_id = c.turn_id AND a.question_id = c.question_id WHERE c.theory_id = ? AND c.question_id = ? ORDER BY c.id')
     .all(theory.id, Number(target.id)) as unknown as (CallRow & { value: number })[];
   return trackRecord(rows.map((r) => ({ hit: cameTrue(toCall(r).claim, r.value), usualHit: usualCameTrue(toCall(r), r.value) })));
 }
 
-const reasonFor = (theory: Theory, target: Question, call: SavedCall): string => reasonSentence(call.reason, target, [...theory.clues, ...theory.oldClues], call.claim);
+export const reasonFor = (theory: Theory, target: Question, call: SavedCall): string => reasonSentence(call.reason, target, [...theory.clues, ...theory.oldClues], call.claim);
+
+/** The call was worded the evening before. On the day itself, "tomorrow" would be wrong. */
+export function spoken(sentence: string, theory: Theory, at: number, today: number): string {
+  if (theory.pace !== 'daily' || at > today) return sentence;
+  return sentence.replace(/\btomorrow\b/gi, at === today ? 'today' : `on ${dayName(dayFrom(at)).split(' ')[0]}`);
+}
+
+export function showCall(db: DatabaseSync, theory: Theory, target: AskedQuestion, call: SavedCall, past: Map<number, Answers>): ShownCall {
+  return {
+    theory: theory.id,
+    target: Number(target.id),
+    name: target.name,
+    unit: target.unit,
+    options: optionsOf(target),
+    claim: call.claim,
+    sure: call.sure,
+    sentence: call.sentence,
+    reason: reasonFor(theory, target, call),
+    dare: dareSentence(call.claim, target),
+    record: recordOf(db, theory, target),
+    results: resultsOf(past, target.id).slice(-RECENT).map((r) => r.value),
+  };
+}
+
+type FoundShift = { sentence: string; /** The moment the change began. */ from: number; /** Results since it became clear. */ ago: number };
+
+export function shiftsOf(theory: Theory, target: Question, past: Map<number, Answers>): FoundShift[] {
+  const turns = turnsOf(theory, target, past);
+  return allShifts(target, cluesFor(theory, target), turns.map((t) => t.turn)).map((s) => ({ sentence: shiftSentence(s, target, theory.clues), from: turns[s.from].at, ago: turns.length - 1 - s.seen }));
+}
 
 function shownCalls(db: DatabaseSync, theories: Theory[], turn: Turn, today: number): ShownCall[] {
   return theories.flatMap((theory) => {
@@ -249,31 +286,22 @@ function shownCalls(db: DatabaseSync, theories: Theory[], turn: Turn, today: num
     return theory.targets.flatMap((target): ShownCall[] => {
       const call = calls.get(target.id);
       if (!call) return [];
-      // The call was worded the evening before. On the day itself, "tomorrow" would be wrong.
-      const when = turn.at === today ? 'today' : `on ${dayName(dayFrom(turn.at)).split(' ')[0]}`;
-      const sentence = theory.pace !== 'daily' || turn.at > today ? call.sentence : call.sentence.replace(/\btomorrow\b/gi, when);
-      return [
-        {
-          theory: theory.id,
-          name: target.name,
-          unit: target.unit,
-          options: target.type === 'yes_no' ? ['no', 'yes'] : target.options,
-          claim: call.claim,
-          sure: call.sure,
-          sentence,
-          reason: reasonFor(theory, target, call),
-          record: recordOf(db, theory, target),
-          range: rangeFor(call.claim, resultsOf(past, target.id).map((r) => r.value)),
-        },
-      ];
+      return [showCall(db, theory, target, { ...call, sentence: spoken(call.sentence, theory, turn.at, today) }, past)];
     });
   });
 }
 
-function describe(db: DatabaseSync, theory: number | null, now: Date): CardState {
+/** A change is news until three more results have come in. */
+const newsFor = (db: DatabaseSync, theories: Theory[]): string[] =>
+  theories.flatMap((theory) => {
+    const past = history(db, theory);
+    return theory.targets.flatMap((target) => shiftsOf(theory, target, past).filter((s) => s.ago < 3).map((s) => s.sentence));
+  });
+
+export function describe(db: DatabaseSync, theory: number | null, now: Date): CardState {
   const today = dayNumber(dayOf(now));
   const theories = isDaily(theory) ? activeTheories(db, 'daily') : [loadTheory(db, theory)];
-  const base = { theory, names: theories.map(({ id, name }) => ({ id, name })), today: dayOf(now), missing: [] as string[], calls: [] as ShownCall[], about: '' };
+  const base = { theory, names: theories.map(({ id, name }) => ({ id, name })), today: dayOf(now), missing: [] as string[], calls: [] as ShownCall[], about: '', news: [] as string[] };
   if (!theories.length) return { ...base, visit: null, mode: 'done' };
   const title = (at: number): string => (isDaily(theory) ? dayName(dayFrom(at)) : `Entry ${at}`);
 
@@ -298,7 +326,7 @@ function describe(db: DatabaseSync, theory: number | null, now: Date): CardState
   const current = startedBy(theories, open.at);
   if (!isDaily(theory) && cluesComeFirst(db, current[0], open)) return { ...base, about: title(open.at), visit: { at: open.at, title: title(open.at), asks: entryAsks(db, current[0], open) }, mode: 'clues' };
   makeCalls(db, open, current, now);
-  const state = { ...base, about: title(open.at), calls: shownCalls(db, current, open, today) };
+  const state = { ...base, about: title(open.at), calls: shownCalls(db, current, open, today), news: newsFor(db, current) };
   const visit = (turn: Turn, who: Theory[]): Visit => ({ at: turn.at, title: title(turn.at), asks: isDaily(theory) ? asks(db, who, turn) : entryAsks(db, who[0], turn) });
   if (!isDaily(theory) || open.at === today) return { ...state, visit: visit(open, current), mode: 'wait' };
   if (open.at < today) return { ...state, visit: visit(open, current), mode: 'ask' };
@@ -324,18 +352,17 @@ function revealsFor(db: DatabaseSync, theories: Theory[], turn: Turn, answered: 
       const result = past.get(turn.at)?.[target.id];
       if (typeof result !== 'number' || !answered.has(target.id)) continue;
       const call = calls.get(target.id);
-      const about = { name: target.name, unit: target.unit, options: target.type === 'yes_no' ? ['no', 'yes'] : target.options, result };
+      const results = resultsOf(past, target.id).filter((r) => r.at < turn.at).slice(-RECENT).map((r) => r.value);
+      const about = { name: target.name, unit: target.unit, options: optionsOf(target), result, results };
       if (!call) {
         const shown = target.type === 'number' ? withUnit(result, target.unit) : optionName(target, result);
         reveals.push({ ...about, sentence: `Noted. ${shown.charAt(0).toUpperCase()}${shown.slice(1)}, and there was no call to beat.` });
         continue;
       }
-      const results = resultsOf(past, target.id).map((r) => r.value);
       reveals.push({
         ...about,
         call: { claim: call.claim, sure: call.sure, verdict: verdict(call.claim, result, target), reason: reasonFor(theory, target, call), record: recordOf(db, theory, target) },
         sentence: revealSentence(call, result, target),
-        range: rangeFor(call.claim, results, result),
       });
     }
   }
@@ -422,7 +449,7 @@ export function correct(db: DatabaseSync, theoryId: number, turnId: number, ques
     const theory = loadTheory(db, theoryId);
     const question = [...theory.targets, ...theory.clues].find((q) => Number(q.id) === questionId);
     const turn = db.prepare("SELECT id, day, number, status FROM turns WHERE id = ? AND status != 'open' AND theory_id IS ?").get(turnId, theory.pace === 'daily' ? null : theoryId) as TurnRow | undefined;
-    if (theory.pace === 'quick' || !question || !turn) throw new Refused("That entry can't be changed.");
+    if (!question || !turn) throw new Refused("That entry can't be changed.");
     if (!isPossible(question, value)) throw new Refused("That answer isn't possible.");
     const changed = db.prepare('UPDATE answers SET value = ?, corrected_at = ? WHERE turn_id = ? AND question_id = ?').run(value, new Date().toISOString(), turnId, questionId).changes;
     if (!changed) saveAnswer(db, turnId, question, value, !db.prepare('SELECT 1 FROM calls WHERE turn_id = ? AND question_id = ?').get(turnId, questionId));

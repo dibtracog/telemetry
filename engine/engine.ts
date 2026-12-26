@@ -45,9 +45,8 @@ export class Engine {
       const outcomes = target.type === 'yes_no' ? 2 : (target.options?.length ?? 0);
       if (outcomes < 2) throw new Error(`"${target.name}" needs at least two options`);
       this.category = new CategoryTarget(outcomes, clues, pace);
-      // Tuned on fake users. Quick picks start close to a coin flip and must earn every point.
-      const start = pace === 'quick' ? { level: 0, spread: 0.3, strength: 6 } : { level: 0.1, spread: 0.7, strength: 8 };
-      this.pickCalibration = new PickCalibration(start, outcomes === 2 ? 0.5 : 0);
+      // Tuned on fake users.
+      this.pickCalibration = new PickCalibration({ level: 0.1, spread: 0.7, strength: 8 }, outcomes === 2 ? 0.5 : 0);
     }
   }
 
@@ -221,10 +220,10 @@ export class Engine {
   }
 
   /** The longest recent run that has come up before and usually led the same way. */
-  private findPattern(past: readonly number[], gaps: boolean[], gap: boolean, same: (a: number, b: number) => boolean, right: (v: number) => boolean, name: (v: number) => string, memory: number): Reason | null {
+  private findPattern(past: readonly number[], gaps: boolean[], gap: boolean, same: (a: number, b: number) => boolean, right: (v: number) => boolean, name: (v: number) => string): Reason | null {
     if (gap) return null;
     const n = past.length;
-    for (let k = memory; k >= 1; k--) {
+    for (let k = MEMORY; k >= 1; k--) {
       if (n <= k) continue;
       let blocked = false;
       for (let q = 0; q < k - 1; q++) if (gaps[n - 1 - q]) blocked = true;
@@ -245,33 +244,13 @@ export class Engine {
 
   private numberPattern(target: NumberTarget, claim: Claim, f: NumberForecast, gap: boolean): Reason | null {
     const low = (v: number): boolean => v < f.median;
-    return this.findPattern(target.past, target.pastGaps, gap, (a, b) => low(a) === low(b), (v) => cameTrue(claim, v), (v) => (low(v) ? 'low' : 'high'), MEMORY);
+    return this.findPattern(target.past, target.pastGaps, gap, (a, b) => low(a) === low(b), (v) => cameTrue(claim, v), (v) => (low(v) ? 'low' : 'high'));
   }
 
   private optionPattern(target: CategoryTarget, option: number, gap: boolean): Reason | null {
-    const habit = target.mirrored && !gap ? this.switchingHabit(target, option) : null;
-    return habit ?? this.findPattern(target.past, target.pastGaps, gap, (a, b) => a === b, (v) => v === option, (v) => optionName(this.target, v), target.memory);
+    return this.findPattern(target.past, target.pastGaps, gap, (a, b) => a === b, (v) => v === option, (v) => optionName(this.target, v));
   }
 
-  /** The same, for repeating and switching: "after two the same, you switched". */
-  private switchingHabit(target: CategoryTarget, option: number): Reason | null {
-    const all = target.switches();
-    const n = all.length;
-    const switched = option !== target.past[n - 1];
-    for (let k = target.memory - 1; k >= 0; k--) {
-      const previous = all.slice(n - k);
-      if (n <= k || previous.includes(null)) continue;
-      let total = 0;
-      let hits = 0;
-      for (let i = k; i < n; i++) {
-        if (all[i] === null || !previous.every((s, q) => all[i - k + q] === s)) continue;
-        total++;
-        if (all[i] === switched) hits++;
-      }
-      if (total >= 5 && hits / total >= 0.6) return { kind: 'switching', previous: previous as boolean[], switched, hits, total };
-    }
-    return null;
-  }
 }
 
 export function optionName(q: Question, value: Value): string {

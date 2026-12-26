@@ -1,5 +1,5 @@
 /** Values marked "tested" come from the simulations in PLAN.md, section 12. */
-export const ENGINE_VERSION = 3;
+export const ENGINE_VERSION = 4;
 
 /** A result counts half as much after this many further ones (tested). */
 export const HALF_LIFE = 60;
@@ -7,8 +7,6 @@ export const HALF_LIFE = 60;
 export const WINDOW = 200;
 /** How many past results a pattern may look back on. */
 export const MEMORY = 4;
-/** The same for quick two-way picks, where looking less far learns faster (tested). */
-export const QUICK_MEMORY = 3;
 
 /** Bolder than this counts as a real call; below it the engine falls back (tested). */
 export const BOLD = 0.65;
@@ -21,6 +19,8 @@ export const EARLY_MAX_SURE = 0.6;
 export const MAYBE_SURE = 0.95;
 export const LINK_SURE = 0.99;
 export const IN_A_ROW = 3;
+/** Same-day links are checked on top of the others, so each needs this many times stricter proof (tested). */
+export const SAME_DAY_PROOF = 5;
 
 /** How strongly recent accuracy decides who gets more say (tested). */
 export const VOTE_SHARPNESS = 3;

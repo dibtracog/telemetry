@@ -1,6 +1,7 @@
 import { cameTrue, optionName } from './engine.ts';
 import { WEEKDAY } from './clues.ts';
-import type { Call, Claim, Pace, Question, Reason, Value } from './types.ts';
+import type { Shift } from './shifts.ts';
+import type { Call, Claim, Link, Pace, Question, Reason, Value } from './types.ts';
 
 export type Verdict = 'called_it' | 'you_beat_me' | 'i_was_wrong';
 
@@ -137,14 +138,6 @@ export function reasonSentence(reason: Reason, target: Question, clues: Question
       }
       return `After ${reason.previous.join(', ')}, it was ${optionName(target, claim.option)} ${share}.`;
     }
-    case 'switching': {
-      const [first, second] = reason.previous;
-      const act = `you ${reason.switched ? 'switched' : 'repeated'} ${reason.hits} times out of ${reason.total}`;
-      if (first === undefined) return `${upperFirst(act)}.`;
-      if (second === undefined) return `After ${first ? 'a switch' : 'two the same'}, ${act}.`;
-      if (first === second) return `After ${first ? 'two switches' : 'three the same'}, ${act}.`;
-      return `After ${first ? 'a switch, then a repeat' : 'a repeat, then a switch'}, ${act}.`;
-    }
     case 'link': {
       const { link, value } = reason;
       const words = effectWords(link.effect, target, link.outcome);
@@ -179,4 +172,46 @@ export function revealSentence(call: Call, result: Value, target: Question): str
   }
   const name = optionName(target, claim.option);
   return `${opening} I was ${sure} sure it would be ${target.type === 'yes_no' ? `a ${name}` : name}.`;
+}
+
+/** A link on its own, away from any call: "Being tired usually means 18 fewer minutes the next day." */
+export function linkSentence(link: Link, target: Question, clues: Question[], when: 'next' | 'same' | 'entry'): string {
+  const up = link.effect > 0;
+  const about = link.outcome ?? 1;
+  const claim: Claim = target.type === 'number' ? { kind: 'number', side: up ? 'over' : 'under', line: 0 } : { kind: 'option', option: up ? about : about + 1 };
+  const said = reasonSentence({ kind: 'link', link, value: link.option ?? 1 }, target, clues, claim);
+  // A weekday is about its own day, so "the next day" would be wrong.
+  return when === 'entry' || link.clue === WEEKDAY ? said : `${said.slice(0, -1)} ${when === 'next' ? 'the next day' : 'the same day'}.`;
+}
+
+/** The size written on a link: "−18", or "+20 pts" when the target isn't a number. */
+export function linkLabel(link: Link, target: Question): string {
+  const size = target.type === 'number' ? withUnit(Math.abs(link.effect), undefined, true) : `${Math.round(Math.abs(link.effect) * 100)} pts`;
+  return `${link.effect < 0 ? '−' : '+'}${size}`;
+}
+
+/** What changed about you, in one sentence. */
+export function shiftSentence(shift: Shift, target: Question, clues: Question[]): string {
+  const { before, now } = shift;
+  if (shift.clue === undefined) {
+    if (target.type === 'number') return `${target.name} moved from about ${withUnit(before, undefined, true)} to ${withUnit(now, target.unit, true)}.`;
+    const what = target.type === 'yes_no' ? 'a yes' : optionName(target, shift.outcome ?? 1);
+    return `${target.name}: ${what} went from ${Math.round(before * 100)}% to ${Math.round(now * 100)}% of the time.`;
+  }
+  const clue = clues.find((c) => c.id === shift.clue);
+  const name = `${clue?.name ?? 'A clue'}${clue && shift.option !== undefined ? ` (${optionName(clue, shift.option)})` : ''}`;
+  if (target.type === 'number' && clue?.type !== 'number') return `${name} used to mean ${effectWords(before, target)}. Lately it's ${effectWords(now, target)}.`;
+  const change = before * now < 0 && Math.abs(now) > Math.abs(before) / 2 ? 'turned around' : Math.abs(now) > Math.abs(before) ? 'got stronger' : 'faded';
+  return `The link between ${name} and ${target.name} ${change}.`;
+}
+
+/** What it takes to prove the call wrong. It only "beats me" when it is also the better result. */
+export function dareSentence(claim: Claim, target: Question): string {
+  const end = (won: boolean): string => (won ? 'beats me.' : 'proves me wrong.');
+  if (claim.kind === 'number') {
+    const n = withUnit(claim.line, target.unit);
+    return claim.side === 'under' ? `${n} or more ${end(target.win === 'higher')}` : `Under ${n} ${end(target.win === 'lower')}`;
+  }
+  if (target.type !== 'yes_no') return 'Anything else proves me wrong.';
+  return claim.option === 1 ? `A no ${end(target.win === 'no')}` : `A yes ${end(target.win === 'yes')}`;
 }

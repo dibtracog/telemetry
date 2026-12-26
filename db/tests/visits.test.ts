@@ -5,7 +5,7 @@ import { replay } from '../../engine/engine.ts';
 import { Dice, tiredUser } from '../../engine/tests/fakes.ts';
 import type { Turn } from '../../engine/types.ts';
 import { dayName, dayOf } from '../days.ts';
-import { addClue, createTheory, leftRightTheory, loadTheory, removeClue, setArchived, type NewTheory } from '../theories.ts';
+import { addClue, createTheory, loadTheory, removeClue, setArchived, type NewTheory } from '../theories.ts';
 import { cardState, correct, settle, skipMissing, Stale, theoryPage, type CardState, type Settled } from '../visits.ts';
 import { temporary } from './temp.ts';
 
@@ -181,7 +181,6 @@ test('stopping a theory keeps its data, and it can come back', () => {
   assert.deepEqual([state.mode, state.visit!.title, state.visit!.asks.length], ['wait', 'Saturday 20 March', 1]);
   setArchived(db, id, false);
   assert.equal(cardState(db, null, at(20)).visit!.asks.length, 4);
-  assert.throws(() => setArchived(db, leftRightTheory(db).id, true), /always stays/);
 });
 
 const exam: NewTheory = {

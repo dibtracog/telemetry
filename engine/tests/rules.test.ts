@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cameTrue, Engine, replay } from '../engine.ts';
 import { trackRecord } from '../honesty.ts';
-import { claimSentence, effectWords, reasonSentence, revealSentence, verdict } from '../language.ts';
+import { claimSentence, dareSentence, effectWords, reasonSentence, revealSentence, verdict } from '../language.ts';
 import { invert, normalCdf } from '../math.ts';
 import { matchDepths } from '../patterns.ts';
 import type { Call, Claim, Question, Turn } from '../types.ts';
-import { Dice, exercise, leftRight, taps, tired, tiredUser } from './fakes.ts';
+import { Dice, exercise, tired, tiredUser } from './fakes.ts';
 
 const day = (n: number, extra: Partial<Turn> = {}): Turn => ({ clues: {}, weekday: 0, results: { exercise: n }, ...extra });
 const call = (claim: Claim, sure = 0.79): Call => ({
@@ -17,6 +17,7 @@ const call = (claim: Claim, sure = 0.79): Call => ({
   reason: { kind: 'none' },
   engineVersion: 1,
 });
+const lunch: Question = { id: 'lunch', name: 'Lunch', type: 'pick_one', options: ['rice', 'pasta'] };
 const under10 = call({ kind: 'number', side: 'under', line: 10 });
 
 test('the maths helpers are right', () => {
@@ -111,13 +112,13 @@ test('asking for a call changes nothing', () => {
 });
 
 test('impossible answers are refused', () => {
-  const engine = new Engine(leftRight, [], 'quick');
-  assert.throws(() => engine.add({ clues: {}, results: { side: 2 } }));
+  const engine = new Engine(lunch, [], 'daily');
+  assert.throws(() => engine.add({ clues: {}, results: { lunch: 2 } }));
   assert.throws(() => new Engine(exercise, [], 'daily').add(day(Number.NaN)));
 });
 
 test('the votes always add up', () => {
-  for (const p of replay(leftRight, [], 'quick', taps(1, 100, () => 0.5)).past) {
+  for (const p of replay(lunch, [], 'each_time', Array.from({ length: 100 }, (_, i) => ({ clues: {}, results: { lunch: i % 3 ? 1 : 0 } }))).past) {
     const { usual, patterns, links } = p.call.votes;
     assert.ok(Math.abs(usual.weight + patterns.weight + links.weight - 1) < 1e-9);
     assert.equal(links.weight, 0);
@@ -172,23 +173,7 @@ test('reveals and reasons read naturally', () => {
   const link = { clue: 'tired', stage: 'link', effect: -18.2, sure: 0.999 } as const;
   assert.equal(reasonSentence({ kind: 'link', link, value: 1 }, exercise, [tired], under10.claim), 'Being tired usually means 18 fewer minutes.');
   assert.equal(effectWords(-0.2, { id: 'r', name: 'r', type: 'yes_no' }), 'a yes is 20 points less likely');
-  const left: Claim = { kind: 'option', option: 1 };
-  assert.equal(reasonSentence({ kind: 'pattern', previous: ['left', 'left'], hits: 8, total: 10 }, leftRight, [], left), 'After left, left, it was right 8 times out of 10.');
-});
-
-test('a two-way habit is learned as one habit, whichever side it starts on', () => {
-  const picks = (sides: string): Turn[] => [...sides].map((s) => ({ clues: {}, results: { side: s === 'R' ? 1 : 0 } }));
-  const next = (sides: string): Call => replay(leftRight, [], 'quick', picks(sides)).next({ clues: {} })!;
-  // Doubles on the left were always followed by a switch. A double on the right has never happened.
-  const seen = 'LLRLRLLRLLRLRLLRLLRLRLLRR';
-  const claim = next(seen).claim;
-  assert.ok(claim.kind === 'option' && claim.option === 0);
-  const flipped = (s: string): string => [...s].map((c) => (c === 'L' ? 'R' : 'L')).join('');
-  assert.ok(Math.abs(next(seen).sure - next(flipped(seen)).sure) < 1e-9);
-  const say = (previous: boolean[], switched: boolean): string => reasonSentence({ kind: 'switching', previous, switched, hits: 25, total: 33 }, leftRight, [], claim);
-  assert.equal(say([false], true), 'After two the same, you switched 25 times out of 33.');
-  assert.equal(say([], false), 'You repeated 25 times out of 33.');
-  assert.equal(say([true, false], true), 'After a switch, then a repeat, you switched 25 times out of 33.');
+  assert.equal(reasonSentence({ kind: 'pattern', previous: ['rice', 'rice'], hits: 8, total: 10 }, lunch, [], { kind: 'option', option: 1 }), 'After rice, rice, it was pasta 8 times out of 10.');
 });
 
 test('a number clue is explained in the direction that led to the call', () => {
@@ -234,4 +219,17 @@ test('a link is only given as the reason when it is proven and pushes the same w
     }
   }
   assert.ok(linkReasons > 200);
+});
+
+test('the dare names the result that beats the call, and who it is good for', () => {
+  const minutes = (win: Question['win']): Question => ({ ...exercise, unit: 'minutes', win });
+  const under: Claim = { kind: 'number', side: 'under', line: 10 };
+  const over: Claim = { kind: 'number', side: 'over', line: 10 };
+  assert.equal(dareSentence(under, minutes('higher')), '10 minutes or more beats me.');
+  assert.equal(dareSentence(under, minutes('lower')), '10 minutes or more proves me wrong.');
+  assert.equal(dareSentence(over, minutes('lower')), 'Under 10 minutes beats me.');
+  const pass: Question = { id: 'pass', name: 'Pass', type: 'yes_no', win: 'yes' };
+  assert.equal(dareSentence({ kind: 'option', option: 0 }, pass), 'A yes beats me.');
+  assert.equal(dareSentence({ kind: 'option', option: 1 }, pass), 'A no proves me wrong.');
+  assert.equal(dareSentence({ kind: 'option', option: 0 }, lunch), 'Anything else proves me wrong.');
 });

@@ -1,4 +1,4 @@
-export type Pace = 'daily' | 'each_time' | 'quick';
+export type Pace = 'daily' | 'each_time';
 export type AnswerType = 'yes_no' | 'pick_one' | 'number';
 export type Win = 'higher' | 'lower' | 'yes' | 'no' | 'none';
 
@@ -43,8 +43,6 @@ export type Claim =
 export type Reason =
   | { kind: 'link'; link: Link; value: Value }
   | { kind: 'pattern'; previous: string[]; hits: number; total: number }
-  /** previous: whether each of the picks before switched sides, oldest first. */
-  | { kind: 'switching'; previous: boolean[]; switched: boolean; hits: number; total: number }
   | { kind: 'usual' }
   | { kind: 'early' }
   | { kind: 'none' };

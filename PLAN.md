@@ -1,6 +1,6 @@
 # Telemetry: final plan
 
-Status: steps 1 (the engine), 2 (left/right, playable) and 3 (real theories) are built and pass their checks. Open Telemetry from the desktop shortcut.
+Status: all seven steps are built and pass their checks. Open Telemetry from the desktop shortcut.
 
 ## 1. The idea
 
@@ -56,7 +56,6 @@ You enter things once and never choose between the two. A connection isn't proof
 
 - **Daily:** answer today, get tomorrow's call.
 - **Each time:** for things with their own clues, like an exam or a match. Give the clues, get the call, then say how it went. The very first entry is asked in one go, because there is nothing to call from yet.
-- **Quick:** instant picks like left/right, one after another.
 
 **Limits:** 3 targets and 5 clues per theory. The app suggests starting with 1 target and 2 clues, because more links need more data and produce more flukes.
 
@@ -81,13 +80,13 @@ There is one home screen. Everything else is zooming in.
 
 | Level | Shows | You can |
 |---|---|---|
-| **Today** | One card at a time, in the order above. Once you're done, it rests on tomorrow's call | Answer, skip, add a theory |
-| **Theory** | Clues on the left, targets on the right, links drawn between them | Flip a clue and watch the calls change. A banner says "What if: nothing is saved" |
-| **Target or link** | Past results against their lines, the track record, how the three methods voted, and shifts | Correct a wrong entry |
+| **Today** | The call as a split screen, one target at a time. Once you're done, it rests on tomorrow's call | Answer, skip, move between calls |
+| **Map** | Clues on the left, targets on the right, links drawn between them. Daily theories switch between "What drives the next day" and "What goes together". Your answers are listed below | Change a clue and watch the calls change. A banner says "What if: nothing is saved". Correct an answer, add or remove clues, stop the theory |
+| **Target** | Every result against its call, the track record, how the three methods voted, what it's linked to, and what changed | Step through past calls |
 
 ### Starting out
 
-There is never a blank slate. The first launch opens on left/right, ready to play. To add your own theory:
+The first launch asks for one thing to predict. There are two ways to add it:
 
 - **By hand:** name the target, confirm the suggested answer type ("how many" suggests a number, "did I" suggests yes/no), say what counts as a win, and add clues. The card then asks for the first real result, so nothing is typed twice.
 - **With your AI:** copy the prompt in section 7, paste back the reply, and check the preview.
@@ -96,7 +95,7 @@ Setup shows what your choices will cost, such as "about 12 seconds a day", and w
 
 ### When a call is shown
 
-Calls about things that take time are shown straight away, so you can try to beat them. Quick picks stay hidden until you answer, because seeing "left" would ruin the test.
+A call is shown straight away, so you can try to beat it. It is hidden while you enter the result.
 
 ### Awkward cases
 
@@ -112,47 +111,34 @@ Calls about things that take time are shown straight away, so you can try to bea
 
 ## 4. The look
 
-**One idea: the line.** Every call about a number draws a line across the card. Your result is a dot that lands above or below it. That is the picture people should remember.
+**One idea: the ground.** Every call splits the screen in two. The app claims one side in blue, and the other side is yours to take. The surer it is, the more ground it holds. For numbers, the line to beat is where the two sides meet, and your past results sit as dots on either side of it.
 
-```text
-  EXERCISE · FRIDAY                      79% sure
+**Blue is the app, orange is you.** Its calls, lines and links are blue. Your results, answers and buttons are orange. The two are never swapped.
 
-  You won't even reach
-  10 minutes tomorrow.
+**The reveal.** Your dot lands, and the winner takes most of the screen:
 
-                              ● 30   you
-  10 ─────────────────────────────────────────────
-
-
-  Being tired usually means 18 fewer minutes.
-```
-
-*(Shown at the reveal. Before that, the line waits alone.)*
-
-**You are the only colour.** Everything the app says is dark ink. Everything you do is crimson: your dot, your answers, your buttons. The two are never swapped, so you can always tell the app from yourself. Good and bad are said in words, never by colour.
+- **Called it:** blue.
+- **You beat me:** orange.
+- **I was wrong:** neither. The screen turns to plain ink.
 
 | Role | Light | Dark |
 |---|---|---|
-| Background, a pale chart-paper green | `#E6EEE8` | `#0E1714` |
-| Card | `#F3F8F4` | `#15211D` |
-| Input area, and the what-if view | `#D9E4DC` | `#0A110F` |
-| Ink: calls, lines, numbers | `#12231C` | `#E4EEE8` |
-| Quiet ink: reasons, dates, key hints | `#466055` | `#93A99E` |
-| Borders and faint links | `#697E73` | `#5F766B` |
-| **You** | `#B0124A` | `#FF7A9C` |
+| Background | `#FFFFFF` | `#0D0D10` |
+| Text | `#111114` | `#F4F4F6` |
+| Quiet text | `#5B5C66` | `#A3A4AF` |
+| Borders | `#C6C7D0` | `#44454F` |
+| **The app** | `#2136E4` | `#2C41EE` |
+| **You** | `#FF5C1C` | `#FF6A2E` |
 
-**Type:** Bahnschrift, an instrument-panel typeface that comes with Windows, for calls and numbers. Segoe UI Variable for everything else. Nothing is downloaded.
+**Type:** Bahnschrift, narrow and heavy, for calls and numbers. Segoe UI Variable for everything else. Both come with Windows, so nothing is downloaded.
 
-- Calls are 40px, and the main number is 72px or larger. Reasons are 16px, and nothing is smaller than 13px.
-- The surer the app is, the heavier its call is set.
+**Layout:** full width, square corners, no cards and no shadows. It also fits a phone-sized window.
 
-**Layout:** one card, at most 560px wide, with plenty of empty space. Thin borders, no shadows, small corners (8px card, 4px controls).
+**Motion:** the reveal is the one big moment, and takes about 0.6 seconds. If Windows is set to reduce motion, nothing moves.
 
-**Motion:** the reveal is the one big moment. Your dot travels to its place in about 400 ms, then the verdict appears. Everything else takes 150 ms or less. If Windows is set to reduce motion, nothing moves.
+**Yes/no and pick-one targets** have no line. The app holds the ground of the option it picked, and the others share the rest.
 
-**Yes/no and pick-one targets** have no line. The options sit side by side, the app's pick is underlined in ink, and your dot lands on yours.
-
-**Theory map:** thickness shows strength, and the size is written on the link. Dotted means no link yet, thin means Maybe, solid means a link.
+**Theory map:** the size is written on the link. Dotted means no link yet, thin means Maybe, solid means a link.
 
 **Keyboard**
 
@@ -160,12 +146,12 @@ Calls about things that take time are shown straight away, so you can try to bea
 |---|---|
 | Y / N | Yes or no |
 | 1-6 | Pick an option |
-| ← / → | Left or right |
+| ← / → | Move between calls |
 | Enter | Confirm, or move on |
 | S | Skip |
 | Esc | Zoom out |
 
-Everything also works with a mouse, and the active keys are shown under the card.
+Everything also works with a mouse, and the active keys are shown at the bottom.
 
 **Never:** streaks, badges, points, confetti, greetings, motivational quotes, sidebars, grids of widgets, or separate chart legends.
 
@@ -176,7 +162,7 @@ Plain TypeScript, separate from the screens and the database. History goes in, c
 ### Three methods
 
 1. **Your usual.** The spread of your real results, centred on the median.
-2. **Patterns.** A target against its own past: what followed last time things looked like this. It looks back up to 4 results, and less when it has few examples. Missed days break the memory. It ignores clues. For quick two-way picks it looks back 3, and also learns habits as repeating or switching, so "after two the same, you switch" counts as one habit whichever side it starts on.
+2. **Patterns.** A target against its own past: what followed last time things looked like this. It looks back up to 4 results, and less when it has few examples. Missed days break the memory. It ignores clues.
 3. **Links.** A target against its clues, using Bayesian regression. It splits credit between overlapping clues and starts out assuming every clue does nothing. Daily theories get the weekday as a free clue. Number clues are measured from their average, in usual distances, so marks out of 100 and hours of sleep are treated alike.
 
 Recent results count more in all three: a result counts half as much after 60 further ones.
@@ -216,14 +202,18 @@ If you almost always do something, a yes/no call about it will be right and dull
 
 A clue also needs variety: 5 results for each answer of a yes/no or pick-one clue, or 10 results with differing values for a number clue.
 
+**Slow drifts count for less.** Two things that both change slowly, such as weight and spending, look connected even when they aren't. So the app measures how much each one carries over from day to day, up to four weeks back, and shrinks the proof to match. A link also needs at least 10 results' worth of separate proof. Real links between drifting things therefore take longer to show.
+
 For yes/no and pick-one targets, a link's size is a change in likelihood, such as "20 points less likely". For a number clue, that is the change when it is clearly above its average.
 
 ### Shifts
 
 - **Habit:** your last 21 results against everything before, at 3.5 standard errors.
-- **Link:** the link over your last 30 results against the link before, at 3 standard errors.
+- **Link:** the link over your last 30 results against the link before, at 3.3 standard errors. Stricter still when a theory has several clues or options.
 
-These are strict on purpose. Expect to hear about a habit shift after about 18 days and a link shift after about a month. The calls start adapting sooner.
+Both also need a bigger change when the results drift slowly by themselves.
+
+These are strict on purpose. Expect to hear about a clear habit shift after about 15 days and a link shift after about 22. The calls start adapting sooner.
 
 ### Speed
 
@@ -246,7 +236,7 @@ When lower is the win, the same idea flips: "You'll go past 500 rupees tomorrow,
 **The reason** comes from whatever pushed the call the most:
 
 - **Link:** "Being tired usually means 18 fewer minutes." Only a full link qualifies, never a Maybe, and only if it pushes the same way as the call.
-- **Pattern:** "After two lefts, you picked right 8 times out of 10."
+- **Pattern:** "After rice, rice, it was pasta 8 times out of 10."
 - **Usual:** "That's where you normally land."
 - **Too early:** "I barely know you, but I'm calling it."
 - If nothing clearly drove the call, it gives no reason rather than inventing one.
@@ -297,7 +287,8 @@ Then reply with only JSON, in exactly this shape:
 }
 
 Rules:
-- "pace" is daily, each_time or quick.
+- "pace" is daily, or each_time for things that happen now and then, such
+  as an exam or a match.
 - "type" is yes_no, pick_one or number. Prefer number over yes_no when
   both would work.
 - "options" has 2 to 6 entries for pick_one, and is empty otherwise.
@@ -308,8 +299,10 @@ Rules:
   yes_no, and pick with {option} for pick_one. Make them bold, but about
   the number and never about me as a person. Say "tomorrow" for a daily
   pace and "this time" otherwise.
+- Names have at most 40 characters, and no two are the same.
 - Aim for 1 target and 2 clues. Never more than 3 targets and 5 clues.
-- Every clue must be known before the target happens.
+- For a daily pace, every clue is about the evening before the target. For
+  each_time, every clue must be known before the result.
 - Every question must take seconds to answer. Don't write "today" in a
   question, because the app shows the date.
 ```
@@ -406,6 +399,8 @@ The speed limit was 50 ms for relearning. It was changed because the laptop's ow
 
 ### Step 2: Left/right, playable
 
+*This was the test game. It proved the engine and was removed from the app in step 6. The 530 recorded picks are still in the database.*
+
 The project, the database, the look from section 4, and the Today card with left/right.
 
 **Check:** you play 100 taps using only the arrow keys. Closing the app keeps everything. It looks right in light and dark, and the browser shows no outside requests.
@@ -492,17 +487,53 @@ The theory map with what-if, and the target and link pages.
 
 **Check:** every number on screen matches the engine. Flipping clues saves nothing.
 
+**Result: passed on 26 December 2026.** Same-day links need 5 times stricter proof than normal links. It was 10 until step 7 handled drift directly. The numbers below are from before that:
+
+| Made-up daily users | Result |
+|---|---|
+| Useless clues ever shown | 0 to 2.5% |
+| Unrelated things that both come in long spells | 8% |
+| A strong same-day link | Half by day 31, nine in ten by day 60 |
+
 ### Step 5: Setup with your AI
 
 The copy button, the paste box, the checks and the preview.
 
 **Check:** replies from two different AIs work, and broken ones give a clear message.
 
+**Result: passed on 26 December 2026.** Two Gemini models and one Claude model gave four replies to two made-up requests. All four were accepted as they were. Each request was answered in one go, so the AI's back-and-forth questions were not tried.
+
 ### Step 6: Shifts and polish
 
-Habit and link shifts, plus fixes from your weeks of real use.
+Habit and link shifts, the new look in section 4 on every screen, and the test game taken out.
 
 **Check:** fake users who never change trigger a false shift in fewer than 1 in 10 runs of 200 days.
+
+**Result: passed on 26 December 2026,** over 1,000 made-up users of each kind. These are from before step 7.
+
+| Case | Result |
+|---|---|
+| Any false shift in 200 days | 3 to 7% |
+| A changed habit | Noticed every time, after 14 days in the middle case |
+| A link that vanished | Noticed 99.7% of the time, after 22 days in the middle case |
+
+Fixes from weeks of real use are still to come, because there haven't been any yet.
+
+### Step 7: Slow drifts
+
+**Found on 26 December 2026** with real data: US rain and bread prices by month since 1980, and daily Wikipedia views of Ozempic and body positivity since 2021. The app showed Ozempic as a link to body positivity, but it showed one just as easily when the dates were deliberately mismatched. Earlier tests shuffled the days, which removes drift and hid this. Fixed in engine version 4, for all three target types and for shifts.
+
+| Check | Before | After |
+|---|---|---|
+| Made-up number pairs with strong drift: false link at some point in 200 days | 98% | 11% |
+| The same, still there after 200 days | 57% | 1% |
+| Real page views, mismatched dates: false link at some point in a year | 82% | 29% |
+| The same, still there at the end | 24% | 3% |
+| A link between steady numbers, middle case | Day 16 | Day 18 |
+| A link between drifting numbers, middle case | Day 16 | About day 50 |
+| A habit wrongly called changed, medium drift | 81% | 4% |
+
+The cost: when both drift, a real link from a number clue is missed within 200 days about 1 time in 8 for yes/no targets and 1 in 5 for pick-one targets. Oil, the fear index, temperature and rain are still found in the step 2 data. Rain and bread prices are not linked.
 
 ## 10. Left out on purpose
 
@@ -515,9 +546,9 @@ One idea to revisit after step 6: now and then hide a call that would normally b
 | Risk | Plan |
 |---|---|
 | You forget to open it | The biggest risk. One-click start, and opening with Windows if you want that. A reminder only if this still fails |
-| The first weeks are dull | Bold calls from day one, and left/right for quick proof that it learns |
+| The first weeks are dull | Bold calls from day one |
 | Links take time | A strong one typically shows after about 24 days, a weaker one after about 67. For something weekly, a strong one takes about half a year |
-| Links that are flukes | The 99% rule, the Maybe stage, and small theories |
+| Links that are flukes | The 99% rule, the Maybe stage, the drift check, and small theories |
 | Seeing a call changes what you do | That is part of the fun, but it blurs accuracy. See section 10 |
 | You only answer on good days | It would learn a rosy version of you. Filling in missed days helps |
 | Some things can't be predicted | It says so |
@@ -539,6 +570,6 @@ Simulations of made-up users, with a simplified engine. They test the rules, not
 | Bold lines | Disagree with your usual 35% of the time. An earlier rule managed 8% |
 | Random left/right | Claimed 52%, true 50% |
 | Patterned left/right, 200 taps | 59-64% right, where your usual gets 47-48% |
-| False shifts within 200 days | Habit 8%, link 7%. Link shifts also miss about 1 in 7 real changes |
+| False shifts within 200 days | Habit 8%, link 7%. The final rules are stricter, see step 6 |
 
 Not tested: pick-one targets, number clues, overlapping clues, missed days, the look, and people who change because they saw the call.

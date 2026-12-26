@@ -1,4 +1,5 @@
 import { buildColumns, buildContrasts, contrastVector, encode, StageTracker, Variety, type Column, type Contrast } from './clues.ts';
+import { carryOver, FRESH, proofLeft } from './drift.ts';
 import { AGE_WEIGHT, DECAY, dot, fastCdf, invert, quadratic } from './math.ts';
 import { matchDepths } from './patterns.ts';
 import { MEMORY, WINDOW } from './settings.ts';
@@ -37,6 +38,9 @@ export class NumberTarget {
   private variety: Variety;
   private trackers: StageTracker[];
   private decimals = 0;
+  private proof: number;
+  /** By column: the share of its proof that counts, once drift is taken off. */
+  private left: number[] = [];
   private scratch: Float64Array;
   /** Positions of the recent results, from smallest to largest. */
   private order: number[] = [];
@@ -44,7 +48,9 @@ export class NumberTarget {
   private window = new Float64Array(WINDOW);
   private misses = new Float64Array(WINDOW);
 
-  constructor(clues: Question[], pace: Pace) {
+  /** proof: how many times stricter than normal a link must be proven. */
+  constructor(clues: Question[], pace: Pace, proof = 1) {
+    this.proof = proof;
     this.columns = buildColumns(clues, pace);
     this.contrasts = buildContrasts(this.columns);
     this.size = this.columns.length + 1;
@@ -81,6 +87,7 @@ export class NumberTarget {
     this.variety.add(known);
     this.refit();
     this.measureMisses();
+    this.measureDrift();
     this.updateStages();
   }
 
@@ -104,6 +111,13 @@ export class NumberTarget {
       this.window[i - start] = this.values[i];
       this.misses[i - start] = this.values[i] - mean - dot(m, this.rows[i]);
     }
+  }
+
+  private measureDrift(): void {
+    const start = Math.max(0, this.values.length - WINDOW);
+    const size = this.values.length - start;
+    const misses = carryOver(size, (i) => this.misses[i]);
+    this.left = [0, ...this.columns.map((c, k) => proofLeft(size, c.kind === 'weekday' ? FRESH : carryOver(size, (i) => this.rows[start + i][k + 1]), misses))];
   }
 
   /** Bayesian linear regression from running totals. Every clue starts at "no effect". */
@@ -149,13 +163,13 @@ export class NumberTarget {
     const { m, cov } = this.fit!;
     const v = contrastVector(this.contrasts[i], this.scratch, this.average);
     const effect = dot(m, v);
-    return { effect, sure: fastCdf(Math.abs(effect) / Math.sqrt(Math.max(quadratic(cov, v, this.size), 1e-12))) };
+    return { effect, sure: fastCdf((this.left[this.contrasts[i].column] * Math.abs(effect)) / Math.sqrt(Math.max(quadratic(cov, v, this.size), 1e-12))) };
   }
 
   private updateStages(): void {
     this.contrasts.forEach((c, i) => {
       if (!this.variety.enough(i)) return this.trackers[i].update(0, false, 1);
-      this.trackers[i].update(this.effect(i).sure, true, c.group.length > 2 ? c.group.length : 1);
+      this.trackers[i].update(this.effect(i).sure, true, (c.group.length > 2 ? c.group.length : 1) * this.proof);
     });
   }
 

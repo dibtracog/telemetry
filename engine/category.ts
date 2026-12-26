@@ -1,7 +1,8 @@
 import { buildColumns, buildContrasts, encode, StageTracker, Variety, type Column, type Contrast } from './clues.ts';
+import { carryOver, FRESH, proofLeft } from './drift.ts';
 import { AGE_WEIGHT, clamp, dot, fastCdf, invert, sigmoid } from './math.ts';
 import { matchDepths } from './patterns.ts';
-import { MEMORY, QUICK_MEMORY, WINDOW } from './settings.ts';
+import { MEMORY, WINDOW } from './settings.ts';
 import type { Known, Link, Pace, Question } from './types.ts';
 
 /** Tuned on fake users: smaller is slow to notice strong clues, larger makes it boast. */
@@ -11,6 +12,9 @@ const START_DOUBT = 2;
 /** Imaginary results, spread evenly, that keep early guesses modest. */
 const MODESTY = 6;
 
+/** left: by column, the share of its proof that counts, once drift is taken off. */
+type Model = { outcome: number; m: Float64Array; cov: Float64Array; left: number[] };
+
 export type Chances = { usual: number[]; patterns: number[]; links: number[] };
 
 /** Yes/no and pick-one targets. Outcomes are counted from 0. */
@@ -18,30 +22,28 @@ export class CategoryTarget {
   readonly outcomes: number;
   readonly columns: Column[];
   readonly contrasts: Contrast[];
-  /** Two quick options are mirror images, so habits are also learned as repeating or switching. */
-  readonly mirrored: boolean;
-  readonly memory: number;
+  /** How many times stricter than normal a link must be proven. */
+  private proof: number;
   private values: number[] = [];
   private rows: Float64Array[] = [];
   private gaps: boolean[] = [];
   private size: number;
   /** One regression per outcome, or a single one (for outcome 1) when there are two. */
-  private models: { outcome: number; m: Float64Array; cov: Float64Array }[];
+  private models: Model[];
   private variety: Variety;
   private trackers: StageTracker[][];
   private averages: Float64Array;
   /** The usual distance of a number clue from its average, and 1 for everything else. */
   private spreads: Float64Array;
 
-  constructor(outcomes: number, clues: Question[], pace: Pace) {
+  constructor(outcomes: number, clues: Question[], pace: Pace, proof = 1) {
     this.outcomes = outcomes;
-    this.mirrored = pace === 'quick' && outcomes === 2;
-    this.memory = this.mirrored ? QUICK_MEMORY : MEMORY;
+    this.proof = proof;
     this.columns = buildColumns(clues, pace);
     this.contrasts = buildContrasts(this.columns);
     this.size = this.columns.length + 1;
     const modelled = outcomes === 2 ? [1] : Array.from({ length: outcomes }, (_, k) => k);
-    this.models = modelled.map((outcome) => ({ outcome, m: new Float64Array(this.size), cov: new Float64Array(this.size * this.size) }));
+    this.models = modelled.map((outcome) => ({ outcome, m: new Float64Array(this.size), cov: new Float64Array(this.size * this.size), left: [] }));
     this.variety = new Variety(this.columns);
     this.trackers = this.models.map(() => this.contrasts.map(() => new StageTracker()));
     this.averages = new Float64Array(this.size);
@@ -76,6 +78,7 @@ export class CategoryTarget {
     // Starting from the last answer, one step is enough once there is some history.
     const steps = this.count < 30 ? 4 : 1;
     for (const model of this.models) for (let s = 0; s < steps; s++) this.step(model);
+    this.measureDrift();
     this.updateStages();
   }
 
@@ -103,7 +106,7 @@ export class CategoryTarget {
    * because marks out of 100 would otherwise send the steps out of control. The
    * answer is stored in the clue's own unit.
    */
-  private step(model: { outcome: number; m: Float64Array; cov: Float64Array }): void {
+  private step(model: Model): void {
     const d = this.size;
     const n = this.count;
     const a = new Float64Array(d * d);
@@ -155,8 +158,19 @@ export class CategoryTarget {
     }
   }
 
+  private measureDrift(): void {
+    const start = Math.max(0, this.count - WINDOW);
+    const size = this.count - start;
+    const clues = this.columns.map((c, k) => (c.kind === 'weekday' ? FRESH : carryOver(size, (i) => this.rows[start + i][k + 1])));
+    for (const model of this.models) {
+      const misses = Float64Array.from({ length: size }, (_, i) => (this.values[start + i] === model.outcome ? 1 : 0) - sigmoid(dot(model.m, this.rows[start + i])));
+      const carried = carryOver(size, (i) => misses[i]);
+      model.left = [0, ...clues.map((clue) => proofLeft(size, clue, carried))];
+    }
+  }
+
   /** Change in the outcome's share, with the other clues at their average. For a number clue: when it is clearly above its average. */
-  private effect(model: { m: Float64Array; cov: Float64Array }, c: Contrast): { effect: number; sure: number } {
+  private effect(model: Model, c: Contrast): { effect: number; sure: number } {
     const d = this.size;
     const on = Float64Array.from(this.averages);
     const off = Float64Array.from(this.averages);
@@ -181,7 +195,7 @@ export class CategoryTarget {
     }
     return {
       effect: sigmoid(dot(model.m, on)) - sigmoid(dot(model.m, off)),
-      sure: fastCdf(Math.abs(shift) / Math.sqrt(Math.max(variance, 1e-12))),
+      sure: fastCdf((model.left[c.column] * Math.abs(shift)) / Math.sqrt(Math.max(variance, 1e-12))),
     };
   }
 
@@ -189,7 +203,7 @@ export class CategoryTarget {
     this.models.forEach((model, k) =>
       this.contrasts.forEach((c, i) => {
         if (!this.variety.enough(i)) return this.trackers[k][i].update(0, false, 1);
-        const comparisons = (c.group.length > 2 ? c.group.length : 1) * this.models.length;
+        const comparisons = (c.group.length > 2 ? c.group.length : 1) * this.models.length * this.proof;
         this.trackers[k][i].update(this.effect(model, c).sure, true, comparisons);
       }),
     );
@@ -220,44 +234,13 @@ export class CategoryTarget {
     });
   }
 
-  /** Whether each past pick switched sides, or null when the one before it is unknown. */
-  switches(): (boolean | null)[] {
-    return this.values.map((v, i) => (i === 0 || this.gaps[i] ? null : v !== this.values[i - 1]));
-  }
-
-  /**
-   * The chances from repeating and switching alone. "After two the same, you
-   * switch" is one habit here, not one for each side, so it shows up sooner.
-   */
-  private switching(start: number): number[] {
-    const n = this.count;
-    const switched = this.switches();
-    const depths = matchDepths(n, start, (p, q) => switched[p] !== null && switched[p] === switched[q], this.gaps, false);
-    let chance = 0.5;
-    // Each step back compares two picks, so it already covers one more pick.
-    for (let k = 0; k < this.memory; k++) {
-      let yes = 0;
-      let total = 0;
-      for (let i = start; i < n; i++) {
-        if (switched[i] === null || depths[i] < k) continue;
-        const w = AGE_WEIGHT[n - 1 - i];
-        total += w;
-        if (switched[i]) yes += w;
-      }
-      if (!total) break;
-      chance = (yes + MODESTY * chance) / (total + MODESTY);
-    }
-    const last = this.values[n - 1];
-    return [0, 1].map((o) => (o === last ? 1 - chance : chance));
-  }
-
   forecast(row: Float64Array, gapNow: boolean): Chances {
     const n = this.count;
     const start = Math.max(0, n - WINDOW);
     const depths = matchDepths(n, start, (p, q) => this.values[p] === this.values[q], this.gaps, gapNow);
     let chances: number[] = Array(this.outcomes).fill(1 / this.outcomes);
     let usual = chances;
-    for (let k = 0; k <= this.memory; k++) {
+    for (let k = 0; k <= MEMORY; k++) {
       const seen: number[] = Array(this.outcomes).fill(0);
       let total = 0;
       for (let i = start; i < n; i++) {
@@ -270,11 +253,6 @@ export class CategoryTarget {
       const previous = chances;
       chances = seen.map((s, o) => (s + MODESTY * previous[o]) / (total + MODESTY));
       if (k === 0) usual = chances;
-    }
-
-    if (this.mirrored && !gapNow && n > 1) {
-      const other = this.switching(start);
-      chances = chances.map((p, o) => (p + other[o]) / 2);
     }
 
     let links = usual;

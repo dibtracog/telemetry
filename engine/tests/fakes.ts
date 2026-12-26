@@ -23,7 +23,6 @@ export class Dice {
 export const exercise: Question = { id: 'exercise', name: 'Exercise', type: 'number', unit: 'minutes', win: 'higher' };
 export const tired: Question = { id: 'tired', name: 'Being tired', type: 'yes_no' };
 export const useless: Question[] = ['a', 'b', 'c', 'd'].map((id) => ({ id, name: id, type: 'yes_no' }));
-export const leftRight: Question = { id: 'side', name: 'Left or right', type: 'pick_one', options: ['left', 'right'] };
 
 export const minutes = (x: number): number => Math.max(0, Math.round(x));
 
@@ -34,16 +33,6 @@ export function tiredUser(seed: number, days: number, less: (day: number) => num
     const clues: Record<string, number> = { tired: dice.chance(0.4) };
     for (const q of extra) clues[q.id] = dice.chance(0.4);
     return { clues, weekday: day % 7, results: { exercise: minutes(24 - less(day) * clues.tired + 12 * dice.bell()) } };
-  });
-}
-
-export function taps(seed: number, count: number, right: (past: number[]) => number): Turn[] {
-  const dice = new Dice(seed);
-  const past: number[] = [];
-  return Array.from({ length: count }, () => {
-    const side = dice.chance(right(past));
-    past.push(side);
-    return { clues: {}, results: { side } };
   });
 }
 
