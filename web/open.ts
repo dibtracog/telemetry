@@ -10,7 +10,7 @@ type SQLite = {
 };
 type Engine = { Database: new (bytes?: Uint8Array) => SQLite };
 declare global {
-  interface Window { initSqlJs(): Promise<Engine> }
+  interface Window { initSqlJs(options: { locateFile(): string }): Promise<Engine> }
 }
 
 let engine: Engine;
@@ -21,7 +21,7 @@ function init() {
     const script = document.createElement('script');
     script.src = '/sql-wasm-browser.js';
     script.onerror = reject;
-    script.onload = () => window.initSqlJs().then(sql => {
+    script.onload = () => window.initSqlJs({ locateFile: () => '/sql-wasm-browser.wasm' }).then(sql => {
       engine = sql;
       const req = indexedDB.open('telemetry', 1);
       req.onupgradeneeded = () => req.result.createObjectStore('data');
