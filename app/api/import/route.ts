@@ -20,7 +20,10 @@ export async function POST(request: Request): Promise<Response> {
   }
   const confirm = request.headers.get('x-telemetry-preview') ?? undefined;
   try {
-    const result = importData(appDatabase(false), format, Buffer.concat(chunks), confirm);
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+    const result = importData(appDatabase(false), format, bytes, confirm);
     return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     if (e instanceof RangeError) return Response.json({ error: e.message }, { status: 400 });

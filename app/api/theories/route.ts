@@ -1,7 +1,5 @@
-import { join } from 'node:path';
-import { backupFolder, backupTo } from '../../../db/backup.ts';
+import { safetyCopy } from '../../../db/files.ts';
 import { addTarget, deleteTheory, editQuestion, putBack, removeTarget, renameTheory } from '../../../db/manage.ts';
-import { databasePath } from '../../../db/open.ts';
 import { addClue, createTheory, findTheory, removeClue, setArchived, type NewClue, type NewQuestion, type NewTheory } from '../../../db/theories.ts';
 import { correct } from '../../../db/visits.ts';
 import { reply } from '../reply.ts';
@@ -20,7 +18,7 @@ export const POST = (request: Request): Promise<Response> =>
     if (change === 'delete') {
       if (!findTheory(db, String(theory))) throw new RangeError('That theory is already gone.');
       // The only change that can't be undone in the app, so there is always a copy from just before.
-      backupTo(db, join(backupFolder(databasePath()), `before-deleting-${new Date().toISOString().replace(/[:.]/g, '-')}.db`));
+      safetyCopy(db, 'before-deleting');
       return deleteTheory(db, theory);
     }
     if (change === 'stop' || change === 'resume') return setArchived(db, theory, change === 'stop');

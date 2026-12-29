@@ -5,3 +5,6 @@ node_modules/
 *.log
 next-env.d.ts
 *.tsbuildinfo
+web/out/
+web/public/
+.vercel/

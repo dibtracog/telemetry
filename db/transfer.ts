@@ -1,9 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { backupFolder, backupTo } from './backup.ts';
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import { encode, readSqlite, sqliteCopy, safetyCopy, digest } from './files.ts';
 import { exportCsv, mergeCsv, validDay } from './csv.ts';
 import { openDatabase, together } from './open.ts';
 import { cleanQuestion, isPossible, loadTheory, MAX_CLUES, MAX_TARGETS, Refused, toCall } from './theories.ts';
@@ -99,39 +95,27 @@ function validate(db: DatabaseSync) {
   }
 }
 
-function scratch<T>(work: (file: string) => T): T {
-  const dir = mkdtempDisposableSync(join(tmpdir(), 'telemetry-transfer-'));
-  try { return work(join(dir.path, 'transfer.db')); }
-  finally { dir.remove(); }
-}
-
 const schema = (db: DatabaseSync) => JSON.stringify(db.prepare("SELECT type,name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all());
 const version = (db: DatabaseSync) => db.prepare('PRAGMA user_version').get()!.user_version;
-function sqliteRows(bytes: Buffer, expected: DatabaseSync) {
-  return scratch(file => {
-    writeFileSync(file, bytes);
-    const source = new DatabaseSync(file, { readOnly: true });
-    try {
+function sqliteRows(bytes: Uint8Array, expected: DatabaseSync) {
+  return readSqlite(bytes, source => {
       source.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
       check(version(source) === version(expected) && schema(source) === schema(expected));
       check(source.prepare('PRAGMA integrity_check').get()?.integrity_check === 'ok');
       return snapshot(source);
-    } finally { source.close(); }
   });
 }
 
-export function exportData(db: DatabaseSync, format: Format): Buffer {
-  if (format === 'sqlite') return scratch(file => { backupTo(db,file); return readFileSync(file); });
-  if (format === 'csv') return Buffer.from(exportCsv(db));
-  return Buffer.from(JSON.stringify({ format: 'telemetry', version: version(db), tables: snapshot(db) }));
+export function exportData(db: DatabaseSync, format: Format): Uint8Array {
+  if (format === 'sqlite') return sqliteCopy(db);
+  if (format === 'csv') return encode(exportCsv(db));
+  return encode(JSON.stringify({ format: 'telemetry', version: version(db), tables: snapshot(db) }));
 }
 
 const counts = (s: Snapshot) => ({ theories: s.theories.length, answers: s.answers.length, calls: s.calls.length });
-const digest = (rows: Snapshot, format: Format, file: Buffer) =>
-  createHash('sha256').update(JSON.stringify(rows)).update(format).update(file).digest('hex');
 
 /** Rehearse on a clean schema. A preview can only confirm the exact file and database it reviewed. */
-export function importData(db: DatabaseSync, format: Format, file: Buffer, confirm?: string, now = new Date()) {
+export function importData(db: DatabaseSync, format: Format, file: Uint8Array, confirm?: string, now = new Date()) {
   const before = snapshot(db);
   const preview = digest(before, format, file);
   if (confirm !== undefined && confirm !== preview) throw new Refused('The data changed. Preview the import again.');
@@ -161,13 +145,11 @@ export function importData(db: DatabaseSync, format: Format, file: Buffer, confi
   if (confirm === undefined) return result;
   if (merge?.conflicts.length) throw new Refused('Resolve the conflicting CSV rows first.');
   if (merge?.added === 0) return { ...result, applied: true };
-  const path = db.location();
-  if (!path) throw new Refused('A file-backed database is required for a safety backup.');
-  backupTo(db, join(backupFolder(path), 'before-import-' + randomUUID() + '.db'));
+  safetyCopy(db, 'before-import');
   together(db, () => {
     if (digest(snapshot(db),format,file) !== preview) throw new Refused('Data changed. Preview again.');
     if (merge) {
-      const applied = mergeCsv(db,file.toString('utf8'),now);
+      const applied = mergeCsv(db,new TextDecoder().decode(file),now);
       check(!applied.conflicts.length && applied.added === merge.added);
     } else {
       // The installed trigger is restored inside the same transaction. No SQL comes from the uploaded file.

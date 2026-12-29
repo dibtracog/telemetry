@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:web": "node scripts/web.mjs && next build web --webpack",
     "start": "node scripts/app.mjs start",
     "open": "node scripts/open.mjs",
     "stop": "node scripts/stop.mjs",
@@ -26,6 +27,7 @@
   "dependencies": {
     "next": "^16.5.3",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "sql.js": "^1.17.0"
   }
 }

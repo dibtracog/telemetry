@@ -1,4 +1,5 @@
 'use client';
+import { request } from './request.ts';
 
 import { useRef, useState } from 'react';
 import { tellOthers, useGo } from './Curtain.tsx';
@@ -21,7 +22,7 @@ const LIMIT = 32 * 1024 * 1024;
 /** Fetches a copy whole before the browser gets it, so a failure is noticed here and not in a broken file. */
 async function fetchCopy(format: Format): Promise<string | null> {
   try {
-    const response = await fetch(`/api/export?format=${format}`);
+    const response = await request(`/api/export?format=${format}`);
     if (!response.ok) return null;
     const copy = await response.blob();
     if (!copy.size) return null;
@@ -50,7 +51,7 @@ function forget(): void {
 /** Sends the file as it is. Without a yes it only looks. */
 async function send(file: File, format: Format, yes?: string): Promise<{ found?: Preview; problem?: string }> {
   try {
-    const response = await fetch(`/api/import?format=${format}`, { method: 'POST', headers: yes ? { 'X-Telemetry-Preview': yes } : {}, body: file });
+    const response = await request(`/api/import?format=${format}`, { method: 'POST', headers: yes ? { 'X-Telemetry-Preview': yes } : {}, body: file });
     const data = (await response.json()) as Preview & { error?: string };
     return response.ok ? { found: data } : { problem: data.error ?? 'That file could not be read.' };
   } catch {
