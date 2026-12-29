@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { topicFor, topics, type Topic } from './guide.ts';
 
 type Lesson = {
@@ -171,9 +171,28 @@ const lessons: Lesson[] = [
 
 const ids = Object.keys(topics) as Topic[];
 
-export function Help({ path }: { path: string }) {
+const FirstVisit = createContext<(show: boolean) => void>(() => {});
+const seenKey = 'telemetry-tutorial-seen';
+
+/** Wait for the forest to load so people with existing theories skip onboarding. */
+export function useFirstVisit(empty: boolean) {
+  const setWelcome = useContext(FirstVisit);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(seenKey)) return;
+      localStorage.setItem(seenKey, '1');
+    } catch {
+      // Help remains available manually if this browser blocks storage.
+      return;
+    }
+    if (empty) setWelcome(true);
+  }, [empty, setWelcome]);
+}
+
+export function Help({ path, children }: { path: string; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const [welcome, setWelcome] = useState(false);
   const [manual, setManual] = useState(false);
   const [article, setArticle] = useState<Topic | null>(null);
   const [search, setSearch] = useState('');
@@ -181,6 +200,10 @@ export function Help({ path }: { path: string }) {
   const [answer, setAnswer] = useState<number | null>(null);
   const current = topicFor(path);
   const lesson = lessons[step];
+
+  useEffect(() => {
+    if (welcome) dialog.current?.showModal();
+  }, [welcome]);
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -216,13 +239,18 @@ export function Help({ path }: { path: string }) {
 
   return (
     <>
+      <FirstVisit.Provider value={setWelcome}>{children}</FirstVisit.Provider>
       <button className="help-trigger" aria-label="Help" aria-haspopup="dialog" aria-keyshortcuts="?" title="Help (?)" onClick={() => dialog.current?.showModal()}>?</button>
       <dialog ref={dialog} className="help" aria-label="Telemetry help" onKeyDown={e => e.stopPropagation()} onPaste={e => e.stopPropagation()}
-        onClose={() => { setArticle(null); setSearch(''); }}>
+        onClose={() => { setWelcome(false); setArticle(null); setSearch(''); }}>
         <header>
           <button aria-pressed={!manual} onClick={() => setManual(false)}>Tutorial</button>
           <button aria-pressed={manual} onClick={() => read(null)}>User manual</button>
-          <button className="help-close" aria-label="Close help" onClick={() => dialog.current?.close()}>×</button>
+          {welcome && !manual && lesson ? (
+            <button className="help-skip" onClick={() => dialog.current?.close()}>Skip tutorial</button>
+          ) : (
+            <button className="help-close" aria-label="Close help" onClick={() => dialog.current?.close()}>×</button>
+          )}
         </header>
         <div className="help-body" ref={body} tabIndex={-1}>
           {!manual && lesson && (

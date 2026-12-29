@@ -58,8 +58,7 @@ export function Curtain({ children }: { children: ReactNode }) {
 
   return (
     <GoContext.Provider value={go}>
-      {children}
-      <Help path={path} />
+      <Help path={path}>{children}</Help>
       {veil && <div aria-hidden="true" className={`veil ${veil.kind}`} style={{ '--x': `${veil.x}px`, '--y': `${veil.y}px` } as React.CSSProperties} />}
     </GoContext.Provider>
   );

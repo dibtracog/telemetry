@@ -322,6 +322,7 @@ body:has(.help[open]) { overflow: hidden; }
 .help header button, .help-nav button, .help-choices button { padding: 8px 16px; border-radius: 32px; }
 .help header button[aria-pressed=true], .help-primary, .help-nav button:hover { background: #111; color: white; }
 .help header .help-close { padding: 0; width: 44px; margin-left: auto; font: 32px/1 Arial, sans-serif; }
+.help header .help-skip { margin-left: auto; padding-inline: 4px; text-decoration: underline; text-underline-offset: 4px; }
 .help-body { padding: clamp(18px, 4vw, 32px); overflow-y: auto; overscroll-behavior: contain; }
 .help-body:focus { outline: none; }
 .help h2 { font-size: clamp(28px, 5vw, 36px); line-height: 1.08; letter-spacing: -.04em; font-weight: 700; margin: 0 0 16px; }

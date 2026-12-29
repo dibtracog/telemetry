@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { dayOf } from '../../db/days.ts';
 import type { Grown } from '../../db/picture.ts';
 import { useGo } from './Curtain.tsx';
+import { useFirstVisit } from './Help.tsx';
 import { Pill, pillWidth, Round, Scene, Spoken, Tap, useStage, widthOf, Words } from './scene/Scene.tsx';
 import { isTaken, useKeys, useRun } from './scene/motion.ts';
 import { BLACK, clamp, drawTree, planTree, WHITE } from './scene/shapes.ts';
@@ -149,6 +150,7 @@ function Ground({ trees, due, today, fresh }: Props) {
 
 /** Home: every theory is a tree. */
 export function Forest(props: Props) {
+  useFirstVisit(props.trees.length === 0);
   return (
     <Scene label="Your theories">
       <Ground {...props} />
