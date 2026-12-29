@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Help } from './Help.tsx';
 
 export type From = { clientX: number; clientY: number };
 type Go = (href: string, how?: { into: 'black' | 'white'; from?: From }) => void;
@@ -58,6 +59,7 @@ export function Curtain({ children }: { children: ReactNode }) {
   return (
     <GoContext.Provider value={go}>
       {children}
+      <Help path={path} />
       {veil && <div aria-hidden="true" className={`veil ${veil.kind}`} style={{ '--x': `${veil.x}px`, '--y': `${veil.y}px` } as React.CSSProperties} />}
     </GoContext.Provider>
   );
