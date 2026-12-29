@@ -235,7 +235,7 @@ export function Opened({ item, spot, from, colour, target, what, onChange, onNex
         onEnter={enter}
       />
       {named && (
-        <g ref={second}>
+        <g ref={second} data-tour="details">
           {item.type === 'number' && (
             <>
               <Field x={spot.x} y={spot.y + 26} width={300} size={50} value={item.unit} label={`Unit of ${item.name}`} placeholder={item.recorded ? '' : 'min'} max={20} disabled={item.recorded} ink={ink} onChange={(unit) => set({ unit })} onEnter={onNext} />

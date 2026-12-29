@@ -317,26 +317,16 @@ body:has(.help[open]) { overflow: hidden; }
 .help[open] { display: flex; flex-direction: column; }
 .help button { cursor: pointer; font-weight: 700; min-height: 44px; }
 .help :focus-visible, .help-trigger:focus-visible { outline: 3px solid #3f9dff; outline-offset: 2px; }
-.help header, .help-nav, .help-choices { display: flex; align-items: center; gap: 8px; }
+.help header, .help-nav { display: flex; align-items: center; gap: 8px; }
 .help header { padding: 12px 16px; border-bottom: 1px solid #ddd; }
-.help header button, .help-nav button, .help-choices button { padding: 8px 16px; border-radius: 32px; }
+.help header button, .help-nav button { padding: 8px 16px; border-radius: 32px; }
 .help header button[aria-pressed=true], .help-primary, .help-nav button:hover { background: #111; color: white; }
 .help header .help-close { padding: 0; width: 44px; margin-left: auto; font: 32px/1 Arial, sans-serif; }
-.help header .help-skip { margin-left: auto; padding-inline: 4px; text-decoration: underline; text-underline-offset: 4px; }
 .help-body { padding: clamp(18px, 4vw, 32px); overflow-y: auto; overscroll-behavior: contain; }
 .help-body:focus { outline: none; }
+.help p + p { margin-top: 16px; }
 .help h2 { font-size: clamp(28px, 5vw, 36px); line-height: 1.08; letter-spacing: -.04em; font-weight: 700; margin: 0 0 16px; }
-.help-caption, .help-topic small { display: block; color: #555; font-size: 14px; font-weight: 700; }
-.help-caption { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.help-caption select { width: 118px; min-height: 32px; color: #111; cursor: pointer; }
-.help progress { display: block; width: 100%; height: 6px; border: 0; border-radius: 5px; overflow: hidden; margin: 9px 0 22px; accent-color: black; }
-.help progress::-webkit-progress-bar { background: #eee; }
-.help progress::-webkit-progress-value { background: #111; }
-.help-practice { margin-top: 20px; background: #111; color: white; border-radius: 18px; padding: 20px; }
-.help-choices { flex-wrap: wrap; }
-.help-choices button { border: 2px solid white; }
-.help-choices button:hover, .help-choices button[aria-pressed=true] { background: white; color: #111; }
-.help-practice p, .help p + p { margin-top: 16px; }
+.help-topic small { display: block; color: #555; font-size: 14px; font-weight: 700; }
 .help-nav { margin: 18px 0 8px; flex-wrap: wrap; }
 .help-primary { margin-left: auto; }
 .help-link { display: block; text-align: left; text-decoration: underline; text-underline-offset: 4px; font-size: 15px; }
@@ -351,5 +341,42 @@ body:has(.help[open]) { overflow: hidden; }
 @media (max-width: 440px) {
   .help header { padding: 8px; gap: 2px; font-size: 15px; }
   .help header button, .help-nav button { padding: 8px 10px; }
-  .help-practice { padding: 14px; }
+}
+
+/* Keep the real target clickable and leave the surrounding scene visible. */
+.tour-ring {
+  position: fixed;
+  z-index: 15;
+  pointer-events: none;
+  border: 3px solid #ffc62e;
+  border-radius: 20px;
+  box-shadow: 0 0 0 2px #111, 0 0 0 100vmax rgb(0 0 0 / 38%);
+}
+.tour-card {
+  position: fixed;
+  z-index: 21;
+  width: min(340px, calc(100vw - 20px));
+  max-height: calc(100dvh - 20px);
+  overflow: auto;
+  padding: 12px 20px 20px;
+  background: white;
+  color: #111;
+  border: 2px solid #111;
+  border-radius: 22px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.tour-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 700; }
+.tour-row span { border-left: 6px solid #ffc62e; padding-left: 8px; }
+.tour-card button { cursor: pointer; font-weight: 700; min-height: 38px; }
+.tour-row button { text-decoration: underline; text-underline-offset: 3px; }
+.tour-card h2 { margin: 6px 0; font-size: 24px; font-weight: 700; letter-spacing: -.035em; line-height: 1.12; }
+.tour-action { margin-top: 14px; padding: 6px 16px; background: black; color: white; border-radius: 32px; }
+.tour-action:disabled { opacity: .45; cursor: default; }
+.tour-card button:focus-visible { outline: 3px solid #3f9dff; outline-offset: 2px; }
+@media (max-height: 600px) {
+  .tour-card { width: min(280px, calc(100vw - 20px)); font-size: 14px; padding: 6px 14px 12px; }
+  .tour-card h2 { font-size: 20px; margin-top: 0; }
+  .tour-action { margin-top: 8px; }
 }

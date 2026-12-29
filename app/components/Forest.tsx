@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { dayOf } from '../../db/days.ts';
 import type { Grown } from '../../db/picture.ts';
 import { useGo } from './Curtain.tsx';
-import { useFirstVisit } from './Help.tsx';
+import { Tip, useFirstVisit, useWalkthrough } from './Walkthrough.tsx';
 import { Pill, pillWidth, Round, Scene, Spoken, Tap, useStage, widthOf, Words } from './scene/Scene.tsx';
 import { isTaken, useKeys, useRun } from './scene/motion.ts';
 import { BLACK, clamp, drawTree, planTree, WHITE } from './scene/shapes.ts';
@@ -14,7 +14,7 @@ import { ageWords } from './words.ts';
 /** A seed with a plus, half in the ground. */
 function Seed({ x, y, r, onTap }: { x: number; y: number; r: number; onTap: () => void }) {
   return (
-    <Tap label="Plant a theory" onTap={onTap} as="link">
+    <Tap data-tour="seed" label="Plant a theory" onTap={onTap} as="link">
       <ellipse cx={x} cy={y + 8} rx={r * 2} ry={r * 0.6} fill={BLACK} />
       <circle cx={x} cy={y - r * 1.05} r={r} fill={BLACK} />
       <path d={`M${x - r * 0.42} ${y - r * 1.05}H${x + r * 0.42}M${x} ${y - r * 1.47}V${y - r * 0.63}`} stroke={WHITE} strokeWidth={r * 0.16} strokeLinecap="round" />
@@ -49,6 +49,7 @@ function Ground({ trees, due, today, fresh }: Props) {
   const { W, H, small, unit } = useStage();
   const go = useGo();
   const ground = H - 180;
+  const { active } = useWalkthrough();
   const plant = (): void => go('/add', { into: 'black', from: { clientX: window.innerWidth / 2, clientY: window.innerHeight * 0.75 } });
 
   // Each tree gets the room it needs, and everything shrinks a little before it has to scroll.
@@ -64,6 +65,9 @@ function Ground({ trees, due, today, fresh }: Props) {
   const start = most > 0 ? 30 : (W - wide) / 2;
   const [pan, setPan] = useState(0);
   const at = clamp(pan, 0, most);
+  useEffect(() => {
+    if (active) setPan(most);
+  }, [active, most]);
   const open = useRun(fresh ? 'grow' : '', 1000);
   const hold = useRef<{ x: number; pan: number; moved: boolean } | null>(null);
 
@@ -87,6 +91,12 @@ function Ground({ trees, due, today, fresh }: Props) {
     };
   }, [today]);
 
+  const guide = active && (
+    <Tip target='[data-tour="seed"]' title="Plant a theory">
+      Tap the highlighted + to start. A theory is something you want to predict, like whether you’ll read tomorrow.
+    </Tip>
+  );
+
   if (!trees.length)
     return (
       <>
@@ -97,6 +107,7 @@ function Ground({ trees, due, today, fresh }: Props) {
         <Words x={W / 2} y={H * 0.37} size={150} anchor="middle">
           Plant one
         </Words>
+        {guide}
         <Seed x={W / 2} y={ground - 20} r={96} onTap={plant} />
         <Round x={W - 82} y={66} r={30} sign="data" solid={false} thick={4} label="Your data" onTap={() => go('/data')} />
       </>
@@ -143,6 +154,7 @@ function Ground({ trees, due, today, fresh }: Props) {
         </Pill>
       )}
       <Round x={W - 82} y={66} r={30} sign="data" solid={false} thick={4} label="Your data" onTap={() => go('/data')} />
+      {guide}
       <Spoken>{`${trees.length} ${trees.length === 1 ? 'theory' : 'theories'}.`}</Spoken>
     </>
   );

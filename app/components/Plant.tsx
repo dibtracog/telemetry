@@ -5,6 +5,7 @@ import type { Preview } from '../../db/setup.ts';
 import type { NewClue, NewTheory } from '../../db/theories.ts';
 import { post } from './controls.tsx';
 import { useGo } from './Curtain.tsx';
+import { Tip, useWalkthrough } from './Walkthrough.tsx';
 import { blank, Chips, Closed, Cross, Empty, fromAi, Opened, optionsOf, places, Tie, toQuestion, type Item } from './Garden.tsx';
 import { Back, Line, Pill, pillWidth, Scene, Tap, useStage, Words } from './scene/Scene.tsx';
 import { isTaken, useKeys } from './scene/motion.ts';
@@ -164,6 +165,11 @@ function Planting({ prompt, shared }: { prompt: string; shared: Shared[] }) {
   const { W, H, small } = useStage();
   const go = useGo();
   const [garden, setGarden] = useState(kept);
+  const { active } = useWalkthrough();
+  const [pickedPace, setPickedPace] = useState(false);
+  const [skipClue, setSkipClue] = useState(false);
+  const [confirmed, setConfirmed] = useState('');
+  const [details, setDetails] = useState('');
   const [open, setOpen] = useState<Open>(() => (named(garden.targets).length ? null : { role: 'targets', key: garden.targets[0].key }));
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState('');
@@ -177,6 +183,7 @@ function Planting({ prompt, shared }: { prompt: string; shared: Shared[] }) {
   }, [garden]);
 
   const change = (next: Partial<Garden>): void => {
+    if (next.pace) setPickedPace(true);
     setGarden((g) => ({ ...g, ...next }));
     setProblem('');
   };
@@ -277,6 +284,55 @@ function Planting({ prompt, shared }: { prompt: string; shared: Shared[] }) {
       : [];
   const asQuestion = item && /\?\s*$|^(how|did|was|were|which|what)\b/i.test(item.name);
 
+  // Follow the actual draft so editing a previous answer also updates the guide.
+  const clue = open?.role === 'clues';
+  const detailKey = item && item.key + item.type;
+  const options = item ? optionsOf(item).map(o => o.toLowerCase()) : [];
+  const validOptions = options.length >= 2 && options.length <= 6 && new Set(options).size === options.length;
+  const confirmName = () => item && item.name.trim() && setConfirmed(item.key);
+  const confirmDetails = () => {
+    if (detailKey && (item?.type !== 'pick_one' || validOptions)) setDetails(detailKey);
+  };
+  function guidance() {
+    if (problem) return (
+      <Tip target='[data-tour="problem"]' title="Check your theory" action="Keep editing" onAction={() => setProblem('')}>
+        {problem}
+      </Tip>
+    );
+    if (item && !item.existing && !item.own) {
+      if (!item.name.trim() || (!item.chosen && confirmed !== item.key)) return (
+        <Tip target='[data-tour="editor"] input' title={clue ? 'Name your clue' : 'Name the result'} action="Next" disabled={!item.name.trim()} onAction={confirmName}>
+          {clue ? 'Type something that might affect your result, like “Busy day”. Then choose Next.' : 'Type a short name in the highlighted field, like “Reading”. Pick something you want to predict, then choose Next.'}
+        </Tip>
+      );
+      if (!item.chosen) return (
+        <Tip target='[data-tour="editor"] [role="radiogroup"]' title="Choose an answer type">
+          Tap an icon, even if it’s already selected. From left to right, choose a number, yes or no, or a list of choices.
+        </Tip>
+      );
+      if ((item.type === 'number' && details !== detailKey) || (item.type === 'pick_one' && (!validOptions || details !== detailKey))) return (
+        <Tip target='[data-tour="details"] input' title={item.type === 'number' ? 'Add a unit' : 'List your choices'} action="Next" disabled={item.type === 'pick_one' && !validOptions} onAction={confirmDetails}>
+          {item.type === 'number' ? 'Type a unit like “min” or “pages”, or leave it blank. Choose Next to continue.' : 'Type 2 to 6 different answers separated by commas, like “low, medium, high”. Then choose Next.'}
+        </Tip>
+      );
+    }
+    if (!pickedPace && !chips.length) return (
+      <Tip target='[data-tour="pace"]' title="Choose how often">
+        Tap Daily to answer every day, or Sometimes to record individual events like matches. Tap your choice to continue.
+      </Tip>
+    );
+    if (!clues.length && !skipClue) return (
+      <Tip target='[data-tour="clues"] [role="button"]' title="Add a clue" action="Continue without a clue" onAction={() => setSkipClue(true)}>
+        Tap the highlighted + to track something that might help predict your result. You can always add clues later.
+      </Tip>
+    );
+    return (
+      <Tip target='[data-tour="plant"]' title="Save your theory">
+        Check your bubbles, then tap Plant. This saves your real theory and opens its tree.
+      </Tip>
+    );
+  }
+
   return (
     <>
       <Back onTap={() => (open && open.role === 'clues' ? show(null) : leave())} />
@@ -294,7 +350,9 @@ function Planting({ prompt, shared }: { prompt: string; shared: Shared[] }) {
         if (clue && !isOpen) return <Tie key={clue.key} from={spot} to={spots.middle} colour={inkOf(i)} />;
         return <Tie key={`tie${i}`} from={spot} to={spots.middle} colour={isOpen ? inkOf(i) : '#6b6b6b'} />;
       })}
-      {spots.clues.map((spot, i) => (clues[i] || (i === 4 && (clues.length < 4 || open)) ? null : <Empty key={i} spot={spot} label="Add a clue" disabled={!hasName} onTap={() => add('clues')} />))}
+      <g data-tour="clues">
+        {spots.clues.map((spot, i) => (clues[i] || (i === 4 && (clues.length < 4 || open)) ? null : <Empty key={i} spot={spot} label="Add a clue" disabled={!hasName} onTap={() => add('clues')} />))}
+      </g>
       {clues.map((clue, i) => (open?.key === clue.key || (i === 4 && open) ? null : <Closed key={clue.key} item={clue} spot={spots.clues[i]} colour={inkOf(i)} still={Boolean(clue.existing || clue.own)} onTap={() => show({ role: 'clues', key: clue.key })} onRemove={open ? undefined : () => remove('clues', clue.key)} />))}
 
       {targets.slice(1).map((t, i) => (open?.key === t.key ? null : <Closed key={t.key} item={t} spot={spots.more[i]} colour={WHITE} solid onTap={() => show({ role: 'targets', key: t.key })} onRemove={open ? undefined : () => remove('targets', t.key)} />))}
@@ -302,7 +360,7 @@ function Planting({ prompt, shared }: { prompt: string; shared: Shared[] }) {
 
       {open?.key !== first.key && <Closed item={first} spot={spots.middle} colour={WHITE} solid onTap={() => show({ role: 'targets', key: first.key })} />}
       {item && open && (
-        <g key={item.key}>
+        <g key={item.key} data-tour="editor">
           <Opened
             item={item}
             spot={spots.middle}
@@ -311,7 +369,13 @@ function Planting({ prompt, shared }: { prompt: string; shared: Shared[] }) {
             target={open.role === 'targets'}
             what={open.role === 'targets' ? 'What should I predict?' : `Clue ${at + 1}. What might explain it?`}
             onChange={(next) => change({ [open.role]: garden[open.role].map((old) => (old.key === next.key ? next : old)) })}
-            onNext={() => (item.name.trim() && (open.role === 'targets' ? clues.length === 0 : clues.length < MOST.clues) ? add('clues') : show(null))}
+            onNext={() => {
+              if (active) {
+                if (!item.chosen) confirmName();
+                else confirmDetails();
+              } else if (item.name.trim() && (open.role === 'targets' ? clues.length === 0 : clues.length < MOST.clues)) add('clues');
+              else show(null);
+            }}
           />
           {(open.role === 'clues' || at > 0) && <Cross x={spots.middle.x + 166} y={spots.middle.y - 166} label="Remove this one" onTap={() => remove(open.role, item.key)} />}
         </g>
@@ -323,15 +387,17 @@ function Planting({ prompt, shared }: { prompt: string; shared: Shared[] }) {
         </Words>
       )}
 
-      <Pill x={56} y={H - 130} disabled={busy || !hasName} onTap={() => void plant()}>
-        Plant
-      </Pill>
+      <g data-tour="plant">
+        <Pill x={56} y={H - 130} disabled={busy || !hasName} onTap={() => void plant()}>
+          Plant
+        </Pill>
+      </g>
       {chips.length > 0 && !problem ? null : (
         <>
       <Pill x={56 + pillWidth('Plant', small) + 20} y={H - 130} solid={false} onTap={() => setAsking(true)}>
         Ask my AI
       </Pill>
-      <g role="radiogroup" aria-label="How often it happens">
+      <g data-tour="pace" role="radiogroup" aria-label="How often it happens">
         <Pill end x={W - 56 - pillWidth('Sometimes', small) - 20} y={H - 130} solid={pace === 'daily'} as="radio" checked={pace === 'daily'} label="Daily" onTap={() => change({ pace: 'daily' })}>
           Daily
         </Pill>
@@ -341,7 +407,8 @@ function Planting({ prompt, shared }: { prompt: string; shared: Shared[] }) {
       </g>
         </>
       )}
-      {problem && <Line y={H - 186} onTap={() => setProblem('')}>{problem}</Line>}
+      {problem && <g data-tour="problem"><Line y={H - 186} onTap={() => setProblem('')}>{problem}</Line></g>}
+      {active && guidance()}
     </>
   );
 }

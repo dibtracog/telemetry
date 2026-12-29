@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { Grown } from '../../db/picture.ts';
+import { Tip, useWalkthrough } from './Walkthrough.tsx';
 import { useGo, type From } from './Curtain.tsx';
 import { fit, Round, Scene, Spoken, Tap, TreeButton, useStage, widthOf, Words } from './scene/Scene.tsx';
 import { useHint } from './scene/hints.ts';
@@ -39,6 +40,11 @@ function labels(tree: Grown, drawn: Drawn, age: number, x: number, y: number, zo
 function Growing({ tree, fresh }: { tree: Grown; fresh: boolean }) {
   const { W, H, small, at } = useStage();
   const go = useGo();
+  const { active, setActive } = useWalkthrough();
+  const forest = () => {
+    setActive(false);
+    go('/forest');
+  };
   const last = Math.max(1, tree.age);
   const [age, setAge] = useState(last);
   const [held, setHeld] = useState(false);
@@ -66,7 +72,7 @@ function Growing({ tree, fresh }: { tree: Grown; fresh: boolean }) {
     else if (event.key === 'End') setAge(last);
     else if (event.repeat || isTaken(event)) return;
     else if (event.key === 'Enter') enter();
-    else if (event.key === 'Escape') go('/forest');
+    else if (event.key === 'Escape') forest();
     else return;
     event.preventDefault();
   });
@@ -158,8 +164,13 @@ function Growing({ tree, fresh }: { tree: Grown; fresh: boolean }) {
           <path d="M-14 -10L-24 0L-14 10M14 -10L24 0L14 10" transform={`translate(${place(age)} ${line})`} fill="none" stroke={WHITE} strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
         </g>
       )}
-      <TreeButton x={W - 76} y={66} many label="All your theories" onTap={() => go('/forest')} />
-      <Round x={W - 82} y={line - 4} sign="next" label={`Go inside ${tree.name}`} onTap={() => enter()} />
+      <TreeButton x={W - 76} y={66} many label="All your theories" onTap={forest} />
+      {active && fresh && (
+        <Tip target='[data-tour="enter"]' title="Your tree is ready" done>
+          Tap the arrow to open your theory. As you record answers, the branches will grow leaves.
+        </Tip>
+      )}
+      <g data-tour="enter"><Round x={W - 82} y={line - 4} sign="next" label={`Go inside ${tree.name}`} onTap={() => enter()} /></g>
     </>
   );
 }
